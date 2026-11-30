@@ -25,7 +25,7 @@ BPanel deliberately avoids copying third-party product names. Optional ecosystem
 | Websites | site builder, SEO tools, site quality monitoring | Planned | integration boundary |
 | Websites | error pages, MIME types, handlers, directory index | Yes | nginx include per domain |
 | Websites | hotlink protection, leech protection | Yes | nginx referer/connection rules |
-| Email | create/delete/suspend mailbox, password, quota, webmail access | Yes | Dovecot/Postfix; webmail link can point at a webmail app |
+| Email | create/delete/suspend mailbox, password, quota, webmail access | Yes | Dovecot/Postfix + built-in webmail (read, send, delete, folders) |
 | Email | forwarders, autoresponders, default address, routing | Yes | Postfix virtual aliases, per-domain local/remote relay, Dovecot Sieve vacation |
 | Email | filters, global filters, spam filters | Node/Integration | Sieve filters yes; SpamAssassin/Rspamd must be installed |
 | Email | SPF/DKIM/DMARC, deliverability, encryption, archiving, importers | Partial | SPF/DKIM/DMARC yes; PGP/archiving/importers planned |
@@ -65,7 +65,7 @@ BPanel deliberately avoids copying third-party product names. Optional ecosystem
 | Software | APT package search/install/remove, OS updates, PHP install | Yes | agent package operations |
 | Maintenance | reboot, process/disk/log management, task queue | Yes | jobs + agent system ops |
 | Migration | transfer tool, server-to-server, account import/export | Planned | backup restore covers same-panel moves |
-| API/dev | REST API, tokens, hooks, plugins, custom themes/locales | Partial | API + tokens + audit; hooks/plugins/theme manager planned |
+| API/dev | REST API, tokens, hooks, plugins, custom themes/locales | Partial | API + tokens + HMAC webhooks + audit; plugins/theme manager planned |
 | Admin | branding, feature manager, notifications, update channel, locale | Partial | branding/settings and feature lists; locale packs planned |
 
 ## Integration boundaries
