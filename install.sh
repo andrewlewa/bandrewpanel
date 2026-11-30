@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # BPanel one-line installer for Debian/Ubuntu.
 #
-#   curl -fsSL https://raw.githubusercontent.com/andrewlewa/bandrewpanel/main/install.sh \
+#   curl -fsSL https://raw.githubusercontent.com/andrewlewa/bandrewpanel/refs/heads/main/install.sh \
 #     | sudo env BPANEL_DOMAIN=panel.example.com BPANEL_ADMIN_EMAIL=you@example.com bash
 #
 # Environment:
@@ -34,7 +34,7 @@ if [[ -z "$DOMAIN" && "$ALLOW_HTTP" != "1" ]]; then
 Set BPANEL_DOMAIN to the panel hostname. BPanel runs in production mode with
 secure cookies, so it needs HTTPS. Example:
 
-  curl -fsSL https://raw.githubusercontent.com/andrewlewa/bandrewpanel/main/install.sh \
+  curl -fsSL https://raw.githubusercontent.com/andrewlewa/bandrewpanel/refs/heads/main/install.sh \
     | sudo env BPANEL_DOMAIN=panel.example.com BPANEL_ADMIN_EMAIL=you@example.com bash
 
 For a local-only test over SSH port forwarding, add BPANEL_ALLOW_HTTP=1.

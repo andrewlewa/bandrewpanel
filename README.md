@@ -59,7 +59,7 @@ See [`docs/FEATURES.md`](docs/FEATURES.md) for the detailed matrix and integrati
 Production, single host, with HTTPS:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/andrewlewa/bandrewpanel/main/install.sh \
+curl -fsSL https://raw.githubusercontent.com/andrewlewa/bandrewpanel/refs/heads/main/install.sh \
   | sudo env BPANEL_DOMAIN=panel.example.com BPANEL_ADMIN_EMAIL=you@example.com bash
 ```
 

@@ -14,7 +14,7 @@ nodes run only the agent.
 ## One-line install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/andrewlewa/bandrewpanel/main/install.sh \
+curl -fsSL https://raw.githubusercontent.com/andrewlewa/bandrewpanel/refs/heads/main/install.sh \
   | sudo env BPANEL_DOMAIN=panel.example.com BPANEL_ADMIN_EMAIL=you@example.com bash
 ```
 
@@ -40,7 +40,7 @@ Do not use this for production. It binds nginx to loopback and uses insecure
 cookies so the panel can be reached through an SSH tunnel:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/andrewlewa/bandrewpanel/main/install.sh \
+curl -fsSL https://raw.githubusercontent.com/andrewlewa/bandrewpanel/refs/heads/main/install.sh \
   | sudo env BPANEL_ALLOW_HTTP=1 bash
 # then
 ssh -L 8080:127.0.0.1:8080 user@server
