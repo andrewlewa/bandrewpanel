@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { isIP } from 'node:net';
 import { z } from 'zod';
 import { query } from '../db.js';
 import { auth, clientIp, requireRole } from '../lib/acl.js';
@@ -204,5 +205,66 @@ export async function nodeRoutes(app: FastifyInstance): Promise<void> {
     const res = await query<{ secret_enc: string | null }>('SELECT secret_enc FROM nodes WHERE id = $1', [req.params.id]);
     if (!res.rows[0]) throw notFound('Node');
     return reply.send({ ok: true, data: { configured: Boolean(res.rows[0].secret_enc), length: res.rows[0].secret_enc ? decrypt(res.rows[0].secret_enc).length : 0 } });
+  });
+
+  app.get<{ Params: { id: string } }>('/api/v1/nodes/:id/ips', async (req, reply) => {
+    requireRole(req, 'admin');
+    const rows = await query(
+      `SELECT i.*, a.username AS account_username FROM ip_addresses i
+       LEFT JOIN accounts a ON a.id = i.assigned_account_id WHERE i.node_id = $1 ORDER BY i.address`,
+      [req.params.id],
+    );
+    return reply.send({ ok: true, data: { items: rows.rows } });
+  });
+
+  app.post<{ Params: { id: string }; Body: { address: string; kind?: string; assigned_account_id?: string; rdns?: string } }>('/api/v1/nodes/:id/ips', async (req, reply) => {
+    const actor = requireRole(req, 'admin');
+    const body = z.object({
+      address: z.string().trim().min(3).max(64),
+      kind: z.enum(['shared', 'dedicated']).default('shared'),
+      assigned_account_id: z.string().uuid().optional(),
+      rdns: z.string().trim().max(253).optional(),
+    }).parse(req.body);
+    const family = isIP(body.address);
+    if (!family) throw badRequest('Enter a valid IPv4 or IPv6 address');
+    const node = await query('SELECT 1 FROM nodes WHERE id = $1', [req.params.id]);
+    if (!node.rowCount) throw notFound('Node');
+    const exists = await query('SELECT 1 FROM ip_addresses WHERE node_id = $1 AND address = $2', [req.params.id, body.address]);
+    if (exists.rowCount) throw conflict('That IP is already registered on this node');
+    const res = await query<{ id: string }>(
+      'INSERT INTO ip_addresses (node_id, address, family, kind, status, assigned_account_id, rdns) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id',
+      [req.params.id, body.address, family, body.kind, body.assigned_account_id ? 'assigned' : 'available', body.assigned_account_id ?? null, body.rdns ?? null],
+    );
+    await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'node.ip_add', targetType: 'ip_address', targetId: res.rows[0]!.id, nodeId: req.params.id, metadata: { address: body.address } });
+    return reply.code(201).send({ ok: true, data: { id: res.rows[0]!.id } });
+  });
+
+  app.patch<{ Params: { id: string; ipId: string }; Body: { kind?: string; assigned_account_id?: string | null; rdns?: string | null; status?: string } }>('/api/v1/nodes/:id/ips/:ipId', async (req, reply) => {
+    const actor = requireRole(req, 'admin');
+    const body = z.object({
+      kind: z.enum(['shared', 'dedicated']).optional(),
+      assigned_account_id: z.string().uuid().nullable().optional(),
+      rdns: z.string().trim().max(253).nullable().optional(),
+      status: z.enum(['available', 'assigned', 'reserved']).optional(),
+    }).parse(req.body ?? {});
+    const res = await query<{ id: string }>(
+      `UPDATE ip_addresses SET kind = COALESCE($3, kind),
+         assigned_account_id = CASE WHEN $4::uuid IS NULL THEN NULL ELSE $4::uuid END,
+         status = COALESCE($5, CASE WHEN $4::uuid IS NULL THEN status ELSE 'assigned' END),
+         rdns = CASE WHEN $6::text IS NULL THEN rdns ELSE $6::text END
+       WHERE id = $1 AND node_id = $2 RETURNING id`,
+      [req.params.ipId, req.params.id, body.kind ?? null, body.assigned_account_id ?? null, body.status ?? null, body.rdns ?? null],
+    );
+    if (!res.rowCount) throw notFound('IP address');
+    await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'node.ip_update', targetType: 'ip_address', targetId: req.params.ipId, nodeId: req.params.id, metadata: body });
+    return reply.send({ ok: true, data: { updated: true } });
+  });
+
+  app.delete<{ Params: { id: string; ipId: string } }>('/api/v1/nodes/:id/ips/:ipId', async (req, reply) => {
+    const actor = requireRole(req, 'admin');
+    const res = await query('DELETE FROM ip_addresses WHERE id = $1 AND node_id = $2 RETURNING id', [req.params.ipId, req.params.id]);
+    if (!res.rowCount) throw notFound('IP address');
+    await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'node.ip_delete', targetType: 'ip_address', targetId: req.params.ipId, nodeId: req.params.id });
+    return reply.send({ ok: true, data: { deleted: true } });
   });
 }

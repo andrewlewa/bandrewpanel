@@ -5,6 +5,7 @@ import { runMigrations } from './lib/migrate.js';
 import { bootstrapAdmin, ensureDefaultSettings } from './lib/bootstrap.js';
 import { startJobRunner, stopJobRunner } from './lib/jobs.js';
 import { startNodePoller, stopNodePoller } from './lib/poller.js';
+import { startBackupScheduler, stopBackupScheduler } from './lib/scheduler.js';
 
 const app = await buildApp();
 
@@ -15,11 +16,13 @@ await bootstrapAdmin((m) => app.log.warn(m));
 await app.listen({ port: env.PORT, host: env.HOST });
 startJobRunner(4);
 startNodePoller(app.log);
+startBackupScheduler(app.log);
 
 async function shutdown(signal: string): Promise<void> {
   app.log.info({ signal }, 'shutting down');
   stopJobRunner();
   stopNodePoller();
+  stopBackupScheduler();
   await app.close();
   await closePool();
   process.exit(0);
