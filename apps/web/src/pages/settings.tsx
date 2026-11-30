@@ -124,6 +124,11 @@ export function SettingsPage() {
             <CardBody className="space-y-4">
               <Field label="Default mailbox quota (MB)"><Input type="number" value={val('mail.default_quota_mb')} onChange={(e) => set('mail.default_quota_mb', Number(e.target.value))} /></Field>
               <Field label="Backup retention (days)"><Input type="number" value={val('backup.retention_days')} onChange={(e) => set('backup.retention_days', Number(e.target.value))} /></Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Primary nameserver"><Input value={val('dns.ns1')} onChange={(e) => set('dns.ns1', e.target.value)} placeholder="ns1.example.com" /></Field>
+                <Field label="Secondary nameserver"><Input value={val('dns.ns2')} onChange={(e) => set('dns.ns2', e.target.value)} placeholder="ns2.example.com" /></Field>
+              </div>
+              <Field label="ACME account email" hint="Used by the certificate renewal sweep"><Input type="email" value={val('ssl.acme_email')} onChange={(e) => set('ssl.acme_email', e.target.value)} placeholder="hostmaster@example.com" /></Field>
             </CardBody>
           </Card>
         </div>

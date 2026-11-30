@@ -14,18 +14,24 @@ interface ScheduleRow {
 }
 
 let timer: NodeJS.Timeout | null = null;
+let renewTimer: NodeJS.Timeout | null = null;
 let running = false;
 
 export function startBackupScheduler(log: FastifyBaseLogger): void {
   if (timer) return;
   timer = setInterval(() => void tick(log), 60_000);
   timer.unref();
+  renewTimer = setInterval(() => void renewCertificates(log), 6 * 60 * 60 * 1000);
+  renewTimer.unref();
   void tick(log);
+  void renewCertificates(log);
 }
 
 export function stopBackupScheduler(): void {
   if (timer) clearInterval(timer);
+  if (renewTimer) clearInterval(renewTimer);
   timer = null;
+  renewTimer = null;
 }
 
 async function tick(log: FastifyBaseLogger): Promise<void> {
@@ -92,4 +98,49 @@ async function prune(schedule: ScheduleRow, node: Awaited<ReturnType<typeof getA
     await query('DELETE FROM backups WHERE id = $1', [backup.id]);
   }
   if (old.rowCount) log.info({ account: schedule.username, pruned: old.rowCount }, 'expired backups pruned');
+}
+
+interface CertRow {
+  id: string;
+  account_id: string;
+  node_id: string;
+  domain: string;
+  kind: string;
+  docroot: string | null;
+}
+
+async function renewCertificates(log: FastifyBaseLogger): Promise<void> {
+  try {
+    const due = await query<CertRow>(
+      `SELECT s.id, s.account_id, a.node_id, s.domain, s.kind, d.docroot
+       FROM ssl_certificates s JOIN accounts a ON a.id = s.account_id
+       LEFT JOIN domains d ON d.account_id = s.account_id AND d.name = s.domain
+       WHERE s.status = 'active' AND s.auto_renew = true AND s.expires_at < now() + interval '30 days'
+       ORDER BY s.expires_at LIMIT 5`,
+    );
+    for (const cert of due.rows) {
+      try {
+        const node = await getAgentNode(cert.node_id);
+        if (cert.kind === 'letsencrypt') {
+          const emailRow = await query<{ value: string }>("SELECT value FROM settings WHERE key = 'ssl.acme_email'");
+          const email = emailRow.rows[0]?.value;
+          if (!email) continue;
+          await agentCall(node, 'ssl.issue', { domain: cert.domain, docroot: cert.docroot, email }, { timeoutMs: 300_000 });
+        } else if (cert.kind === 'selfsigned') {
+          await agentCall(node, 'ssl.selfsigned', { domain: cert.domain }, { timeoutMs: 60_000 });
+        } else {
+          continue;
+        }
+        const days = cert.kind === 'letsencrypt' ? 90 : 365;
+        await query("UPDATE ssl_certificates SET issued_at = now(), expires_at = now() + ($2 || ' days')::interval, last_error = NULL WHERE id = $1", [cert.id, String(days)]);
+        log.info({ domain: cert.domain, kind: cert.kind }, 'certificate renewed');
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Certificate renewal failed';
+        await query("UPDATE ssl_certificates SET last_error = $2 WHERE id = $1", [cert.id, message]).catch(() => undefined);
+        log.warn({ err, domain: cert.domain }, 'certificate renewal failed');
+      }
+    }
+  } catch (err) {
+    log.warn({ err }, 'certificate renewal sweep failed');
+  }
 }
