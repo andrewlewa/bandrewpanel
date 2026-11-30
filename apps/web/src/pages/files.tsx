@@ -1,0 +1,411 @@
+import { useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import {
+  Archive,
+  ArrowLeft,
+  ChevronRight,
+  Download,
+  Eye,
+  File,
+  FileArchive,
+  FileCode2,
+  FileImage,
+  FileText,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  HardDrive,
+  Home,
+  Loader2,
+  MoreHorizontal,
+  Pencil,
+  RefreshCw,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { api, apiErrorMessage, downloadFile } from '../lib/api';
+import { formatBytes, formatDate, statusTone } from '../lib/utils';
+import { Badge, Button, ConfirmDialog, Field, Input, Menu, MenuItem, MenuSeparator, Modal, PageHeader, SearchInput, Skeleton, Switch, Textarea } from '../components/ui';
+import { AccountPicker, useSelectedAccount } from '../components/account-picker';
+
+interface FileEntry {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  is_symlink: boolean;
+  size: number;
+  mode: string;
+  permissions: string;
+  owner: string;
+  group: string;
+  modified: string;
+  mime: string;
+}
+
+function iconFor(file: FileEntry) {
+  if (file.is_dir) return <Folder className="h-4 w-4 text-[#e2b34b]" />;
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+  if (['zip', 'tar', 'gz', 'tgz', 'rar', '7z'].includes(ext)) return <FileArchive className="h-4 w-4 text-[#c084fc]" />;
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico'].includes(ext)) return <FileImage className="h-4 w-4 text-[#5ec8e5]" />;
+  if (['php', 'js', 'ts', 'tsx', 'py', 'rb', 'go', 'rs', 'css', 'html', 'json', 'yml', 'yaml'].includes(ext)) return <FileCode2 className="h-4 w-4 text-[#7f9cf5]" />;
+  if (['txt', 'md', 'log', 'conf', 'ini'].includes(ext)) return <FileText className="h-4 w-4 text-muted" />;
+  return <File className="h-4 w-4 text-muted" />;
+}
+
+export function FilesPage() {
+  const queryClient = useQueryClient();
+  const { accountId, selected } = useSelectedAccount();
+  const [path, setPath] = useState('');
+  const [hidden, setHidden] = useState(false);
+  const [search, setSearch] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [editor, setEditor] = useState<{ entry: FileEntry; content: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [rename, setRename] = useState<FileEntry | null>(null);
+  const [newName, setNewName] = useState('');
+  const [mkdirOpen, setMkdirOpen] = useState(false);
+  const [newFileOpen, setNewFileOpen] = useState(false);
+  const [chmod, setChmod] = useState<FileEntry | null>(null);
+  const [mode, setMode] = useState('0644');
+  const [deleting, setDeleting] = useState<FileEntry | null>(null);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const uploadRef = useRef<HTMLInputElement>(null);
+
+  const listing = useQuery({
+    queryKey: ['files', accountId, path, hidden],
+    queryFn: () => api<{ path: string; items: FileEntry[]; truncated: boolean }>('/files', { query: { account_id: accountId, path, show_hidden: hidden ? '1' : '0' } }),
+    enabled: Boolean(accountId),
+  });
+
+  const searchResults = useQuery({
+    queryKey: ['files-search', accountId, search],
+    queryFn: () => api<{ items: FileEntry[] }>('/files/search', { query: { account_id: accountId, q: search, path } }),
+    enabled: searchOpen && search.length >= 2 && Boolean(accountId),
+  });
+
+  const trash = useQuery({
+    queryKey: ['files-trash', accountId],
+    queryFn: () => api<{ items: Array<{ id: string; original: string; name: string; deleted_at: string; size: number; is_dir: boolean }> }>('/files/trash', { query: { account_id: accountId } }),
+    enabled: trashOpen && Boolean(accountId),
+  });
+
+  const items = searchOpen && search.length >= 2 ? (searchResults.data?.items ?? []) : (listing.data?.items ?? []);
+  const crumbs = path.split('/').filter(Boolean);
+
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['files', accountId] });
+    await queryClient.invalidateQueries({ queryKey: ['files-search', accountId] });
+  };
+
+  const openFile = async (file: FileEntry) => {
+    if (file.is_dir) {
+      setPath(file.path);
+      setSearch('');
+      setSearchOpen(false);
+      return;
+    }
+    try {
+      const data = await api<{ content: string; path: string }>('/files/read', { query: { account_id: accountId, path: file.path } });
+      setEditor({ entry: file, content: data.content });
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    }
+  };
+
+  const saveFile = async () => {
+    if (!editor) return;
+    setSaving(true);
+    try {
+      await api('/files/write', { json: { account_id: accountId, path: editor.entry.path, content: editor.content } });
+      toast.success('File saved');
+      setEditor(null);
+      await refresh();
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const doUpload = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setBusy(true);
+    try {
+      for (const file of Array.from(files)) {
+        const form = new FormData();
+        form.append('file', file);
+        const target = path ? `${path}/${file.name}` : file.name;
+        const res = await fetch(`/api/v1/files/upload?account_id=${encodeURIComponent(accountId)}&path=${encodeURIComponent(target)}&overwrite=1`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'X-CSRF-Token': document.cookie.match(/bp_csrf=([^;]+)/)?.[1] ?? '' },
+          body: form,
+        });
+        const payload = await res.json().catch(() => null);
+        if (!res.ok || !payload?.ok) throw new Error(payload?.error?.message ?? 'Upload failed');
+      }
+      toast.success(`${files.length} file${files.length === 1 ? '' : 's'} uploaded`);
+      await refresh();
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      setBusy(false);
+      if (uploadRef.current) uploadRef.current.value = '';
+    }
+  };
+
+  const createFolder = async () => {
+    setBusy(true);
+    try {
+      const target = path ? `${path}/${newName}` : newName;
+      await api('/files/mkdir', { json: { account_id: accountId, path: target } });
+      toast.success('Folder created');
+      setMkdirOpen(false);
+      setNewName('');
+      await refresh();
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createFile = async () => {
+    setBusy(true);
+    try {
+      const target = path ? `${path}/${newName}` : newName;
+      await api('/files/write', { json: { account_id: accountId, path: target, content: '' } });
+      toast.success('File created');
+      setNewFileOpen(false);
+      setNewName('');
+      await refresh();
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doRename = async () => {
+    if (!rename) return;
+    setBusy(true);
+    try {
+      const parent = rename.path.split('/').slice(0, -1).join('/');
+      const target = parent ? `${parent}/${newName}` : newName;
+      await api('/files/rename', { json: { account_id: accountId, from: rename.path, to: target } });
+      toast.success('Renamed');
+      setRename(null);
+      setNewName('');
+      await refresh();
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doChmod = async () => {
+    if (!chmod) return;
+    setBusy(true);
+    try {
+      await api('/files/chmod', { json: { account_id: accountId, path: chmod.path, mode } });
+      toast.success(`Permissions updated to ${mode}`);
+      setChmod(null);
+      await refresh();
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doDelete = async () => {
+    if (!deleting) return;
+    setBusy(true);
+    try {
+      await api('/files/delete', { json: { account_id: accountId, path: deleting.path } });
+      toast.success('Moved to trash');
+      setDeleting(null);
+      await refresh();
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const compress = async (file: FileEntry) => {
+    setBusy(true);
+    try {
+      const dest = `${file.path}.tar.gz`;
+      await api('/files/compress', { json: { account_id: accountId, paths: [file.path], destination: dest, format: 'tar.gz' } });
+      toast.success('Archive created');
+      await refresh();
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const extract = async (file: FileEntry) => {
+    setBusy(true);
+    try {
+      await api('/files/extract', { json: { account_id: accountId, path: file.path, destination: path } });
+      toast.success('Archive extracted');
+      await refresh();
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const download = async (file: FileEntry) => {
+    try {
+      await downloadFile(`/files/download?account_id=${accountId}&path=${encodeURIComponent(file.path)}`, file.name);
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    }
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="File manager"
+        description={selected ? `Managing ${selected.domain} · ${selected.username}` : 'Browse and edit account files.'}
+        actions={
+          <>
+            <AccountPicker />
+            <Button variant="secondary" icon={<Trash2 className="h-4 w-4" />} onClick={() => setTrashOpen(true)}>Trash</Button>
+            <input ref={uploadRef} type="file" multiple className="hidden" onChange={(e) => void doUpload(e.target.files)} />
+            <Button icon={<Upload className="h-4 w-4" />} loading={busy} onClick={() => uploadRef.current?.click()}>Upload</Button>
+          </>
+        }
+      />
+
+      <div className="mb-4 flex flex-col gap-2 rounded-xl border border-border bg-surface px-3 py-2 lg:flex-row lg:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-[12px]">
+          <button onClick={() => { setPath(''); setSearchOpen(false); }} className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-muted hover:bg-surface-2 hover:text-foreground">
+            <Home className="h-3.5 w-3.5" /> Home
+          </button>
+          {crumbs.map((c, i) => (
+            <span key={`${c}-${i}`} className="flex shrink-0 items-center gap-1">
+              <ChevronRight className="h-3 w-3 text-muted-soft" />
+              <button onClick={() => { setPath(crumbs.slice(0, i + 1).join('/')); setSearchOpen(false); }} className="max-w-[160px] truncate rounded-md px-1.5 py-1 text-muted hover:bg-surface-2 hover:text-foreground">{c}</button>
+            </span>
+          ))}
+          {path && (
+            <button onClick={() => setPath(path.split('/').slice(0, -1).join('/'))} className="ml-2 rounded-md p-1 text-muted hover:bg-surface-2" aria-label="Up one level"><ArrowLeft className="h-3.5 w-3.5" /></button>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Button variant="ghost" size="icon-sm" onClick={() => void refresh()} aria-label="Refresh"><RefreshCw className="h-3.5 w-3.5" /></Button>
+          <Button variant="ghost" size="icon-sm" onClick={() => setSearchOpen((v) => !v)} aria-label="Search"><Search className="h-3.5 w-3.5" /></Button>
+          <Button variant="secondary" size="sm" icon={<FolderPlus className="h-3.5 w-3.5" />} onClick={() => { setNewName(''); setMkdirOpen(true); }}>Folder</Button>
+          <Button variant="secondary" size="sm" icon={<FileText className="h-3.5 w-3.5" />} onClick={() => { setNewName(''); setNewFileOpen(true); }}>File</Button>
+        </div>
+      </div>
+
+      {searchOpen && <div className="mb-3"><SearchInput value={search} onChange={setSearch} placeholder="Search this account…" /></div>}
+
+      <div className="overflow-hidden rounded-2xl border border-border bg-surface">
+        <div className="grid grid-cols-[1fr_100px_110px_90px_40px] items-center gap-2 border-b border-border bg-surface-2/60 px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted max-sm:grid-cols-[1fr_80px_40px]">
+          <span>Name</span><span className="text-right">Size</span><span className="text-right max-sm:hidden">Modified</span><span className="max-sm:hidden">Permissions</span><span />
+        </div>
+        {listing.isLoading ? (
+          <div className="space-y-2 p-4">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-9" />)}</div>
+        ) : items.length ? (
+          items.map((file) => (
+            <div key={file.path} className="group grid grid-cols-[1fr_100px_110px_90px_40px] items-center gap-2 border-b border-border/60 px-4 py-2.5 transition last:border-0 hover:bg-surface-2/50 max-sm:grid-cols-[1fr_80px_40px]">
+              <button onClick={() => void openFile(file)} className="flex min-w-0 items-center gap-2.5 text-left">
+                {iconFor(file)}
+                <span className="truncate text-[12.5px]">{file.name}</span>
+                {file.is_symlink && <Badge tone="warning">link</Badge>}
+              </button>
+              <span className="text-right text-[11px] tabular text-muted">{file.is_dir ? '—' : formatBytes(file.size)}</span>
+              <span className="text-right text-[10.5px] text-muted max-sm:hidden">{formatDate(file.modified, false)}</span>
+              <span className="font-mono text-[10.5px] text-muted max-sm:hidden">{file.mode}</span>
+              <Menu trigger={<Button variant="ghost" size="icon-sm"><MoreHorizontal className="h-3.5 w-3.5" /></Button>}>
+                {file.is_dir && <MenuItem icon={<FolderOpen className="h-3.5 w-3.5" />} onSelect={() => { setPath(file.path); setSearchOpen(false); }}>Open</MenuItem>}
+                {!file.is_dir && <MenuItem icon={<Eye className="h-3.5 w-3.5" />} onSelect={() => void openFile(file)}>Open editor</MenuItem>}
+                {!file.is_dir && <MenuItem icon={<Download className="h-3.5 w-3.5" />} onSelect={() => void download(file)}>Download</MenuItem>}
+                <MenuItem icon={<Pencil className="h-3.5 w-3.5" />} onSelect={() => { setRename(file); setNewName(file.name); }}>Rename</MenuItem>
+                <MenuItem icon={<Archive className="h-3.5 w-3.5" />} onSelect={() => void compress(file)}>Compress to .tar.gz</MenuItem>
+                {/\.(zip|tar|gz|tgz)$/i.test(file.name) && <MenuItem icon={<Archive className="h-3.5 w-3.5" />} onSelect={() => void extract(file)}>Extract here</MenuItem>}
+                <MenuItem icon={<HardDrive className="h-3.5 w-3.5" />} onSelect={() => { setChmod(file); setMode(file.mode.slice(-4)); }}>Permissions</MenuItem>
+                <MenuSeparator />
+                <MenuItem danger icon={<Trash2 className="h-3.5 w-3.5" />} onSelect={() => setDeleting(file)}>Move to trash</MenuItem>
+              </Menu>
+            </div>
+          ))
+        ) : (
+          <div className="px-6 py-14 text-center">
+            <FolderOpen className="mx-auto mb-2 h-7 w-7 text-muted-soft" />
+            <p className="text-sm font-medium">{searchOpen ? 'No matching files' : 'This folder is empty'}</p>
+            <p className="mt-1 text-xs text-muted">Upload files or create a folder to get started.</p>
+          </div>
+        )}
+        <div className="flex items-center justify-between border-t border-border px-4 py-2.5 text-[10.5px] text-muted">
+          <span>{items.length} items</span>
+          <label className="flex items-center gap-2"><Switch checked={hidden} onCheckedChange={setHidden} /> Show hidden files</label>
+        </div>
+      </div>
+
+      <Modal
+        open={Boolean(editor)}
+        onOpenChange={(v) => !v && setEditor(null)}
+        title={editor?.entry.name ?? 'Edit file'}
+        description={editor?.entry.path}
+        size="xl"
+        footer={<><Button variant="ghost" onClick={() => setEditor(null)}>Cancel</Button><Button loading={saving} onClick={() => void saveFile()}>Save changes</Button></>}
+      >
+        {editor && (
+          <div className="space-y-2">
+            <Textarea value={editor.content} onChange={(e) => setEditor({ ...editor, content: e.target.value })} spellCheck={false} className="h-[55vh] resize-none font-mono text-[12px] leading-relaxed" />
+            <p className="text-[10px] text-muted">{editor.content.length.toLocaleString()} characters</p>
+          </div>
+        )}
+      </Modal>
+
+      <Modal open={Boolean(rename)} onOpenChange={(v) => !v && setRename(null)} title="Rename" footer={<><Button variant="ghost" onClick={() => setRename(null)}>Cancel</Button><Button loading={busy} onClick={() => void doRename()}>Rename</Button></>}>
+        <Field label="New name"><Input value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus /></Field>
+      </Modal>
+
+      <Modal open={mkdirOpen} onOpenChange={setMkdirOpen} title="New folder" footer={<><Button variant="ghost" onClick={() => setMkdirOpen(false)}>Cancel</Button><Button loading={busy} onClick={() => void createFolder()} disabled={!newName}>Create folder</Button></>}>
+        <Field label="Folder name" hint={path ? `Will be created inside ${path}` : 'Will be created in the account home'}><Input value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus placeholder="assets" /></Field>
+      </Modal>
+
+      <Modal open={newFileOpen} onOpenChange={setNewFileOpen} title="New file" footer={<><Button variant="ghost" onClick={() => setNewFileOpen(false)}>Cancel</Button><Button loading={busy} onClick={() => void createFile()} disabled={!newName}>Create file</Button></>}>
+        <Field label="File name" hint={path ? `Will be created inside ${path}` : 'Will be created in the account home'}><Input value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus placeholder="index.php" /></Field>
+      </Modal>
+
+      <Modal open={Boolean(chmod)} onOpenChange={(v) => !v && setChmod(null)} title="Change permissions" description={chmod?.path} footer={<><Button variant="ghost" onClick={() => setChmod(null)}>Cancel</Button><Button loading={busy} onClick={() => void doChmod()}>Apply</Button></>}>
+        <Field label="Octal mode" hint="Example: 0644 for files, 0755 for directories.">
+          <Input value={mode} onChange={(e) => setMode(e.target.value.replace(/[^0-7]/g, '').slice(0, 4))} className="font-mono" maxLength={4} />
+        </Field>
+      </Modal>
+
+      <ConfirmDialog open={Boolean(deleting)} onOpenChange={(v) => !v && setDeleting(null)} title={`Move “${deleting?.name}” to trash?`} description="You can restore it from the account trash for as long as it is kept." confirmLabel="Move to trash" loading={busy} onConfirm={doDelete} />
+
+      <Modal open={trashOpen} onOpenChange={setTrashOpen} title="Trash" description="Deleted files are kept per account until emptied." size="lg" footer={<><Button variant="secondary" onClick={async () => { setBusy(true); try { await api('/files/trash/empty', { json: { account_id: accountId } }); toast.success('Trash emptied'); await trash.refetch(); } catch (err) { toast.error(apiErrorMessage(err)); } finally { setBusy(false); } }}>Empty trash</Button><Button onClick={() => setTrashOpen(false)}>Close</Button></>}>
+        <div className="space-y-2">
+          {trash.data?.items.length ? trash.data.items.map((t) => (
+            <div key={t.id} className="flex items-center gap-3 rounded-xl border border-border px-3 py-2.5">
+              <FileArchive className="h-4 w-4 text-muted" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[12.5px] font-medium">{t.original}</p>
+                <p className="text-[10px] text-muted">{formatBytes(t.size)} · deleted {formatDate(t.deleted_at)}</p>
+              </div>
+              <Button size="sm" variant="secondary" onClick={async () => { try { await api('/files/trash/restore', { json: { account_id: accountId, id: t.id } }); toast.success('Restored'); await Promise.all([trash.refetch(), refresh()]); } catch (err) { toast.error(apiErrorMessage(err)); } }}>Restore</Button>
+            </div>
+          )) : <div className="py-10 text-center text-sm text-muted"><Trash2 className="mx-auto mb-2 h-6 w-6 opacity-40" />Trash is empty.</div>}
+        </div>
+      </Modal>
+    </>
+  );
+}

@@ -1,0 +1,25 @@
+[Unit]
+Description=BPanel node agent
+Documentation=https://github.com/andrewlewa/bandrewpanel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/bpanel-agent serve
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=1048576
+# The agent must be root to create users, write nginx/BIND/Postfix configuration
+# and manage service units. It authenticates every request with a node secret.
+User=root
+Group=root
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=no
+ProtectControlGroups=no
+ReadWritePaths=/etc /home /var /run /root
+
+[Install]
+WantedBy=multi-user.target

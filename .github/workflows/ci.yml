@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    name: Node — typecheck, build, unit tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: pnpm test
+        env:
+          ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          SESSION_SECRET: ci-session-secret-with-at-least-32-characters
+          DATABASE_URL: postgres://bpanel:bpanel@127.0.0.1:5432/bpanel
+          BOOTSTRAP_ADMIN_PASSWORD: CiAdminPass!2026
+
+  rust:
+    name: Rust agent — fmt, tests, release build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> target'
+      - run: cargo fmt --all -- --check
+      - run: cargo test -p bpanel-agent
+      - run: cargo build --release -p bpanel-agent
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bpanel-agent-linux-x86_64
+          path: target/release/bpanel-agent
+          if-no-files-found: error
+
+  e2e:
+    name: API — migrated database + smoke test
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: bpanel
+          POSTGRES_PASSWORD: bpanel
+          POSTGRES_DB: bpanel
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U bpanel"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      NODE_ENV: test
+      PORT: 7000
+      HOST: 127.0.0.1
+      DATABASE_URL: postgres://bpanel:bpanel@127.0.0.1:5432/bpanel
+      ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      SESSION_SECRET: ci-session-secret-with-at-least-32-characters
+      BOOTSTRAP_ADMIN_EMAIL: admin@bpanel.local
+      BOOTSTRAP_ADMIN_USERNAME: admin
+      BOOTSTRAP_ADMIN_PASSWORD: CiAdminPass!2026
+      SEED_ADMIN_PASSWORD: CiAdminPass!2026
+      SEED_RESELLER_PASSWORD: CiResellerPass!2026
+      SEED_CLIENT_PASSWORD: CiClientPass!2026
+      BPANEL_URL: http://127.0.0.1:7000
+      BPANEL_EMAIL: admin@bpanel.local
+      BPANEL_PASSWORD: CiAdminPass!2026
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @bpanel/api db:migrate
+      - run: pnpm --filter @bpanel/api db:seed
+      - run: |
+          nohup pnpm --filter @bpanel/api dev > /tmp/bpanel-api.log 2>&1 &
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:7000/healthz >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:7000/healthz
+      - run: node e2e/smoke.mjs
+      - if: always()
+        run: cat /tmp/bpanel-api.log || true

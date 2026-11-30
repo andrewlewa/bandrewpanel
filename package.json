@@ -1,0 +1,24 @@
+{
+  "name": "bandrewpanel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BPanel — multi-node hosting control panel. Rust node agent + Node.js control plane.",
+  "license": "AGPL-3.0-only",
+  "packageManager": "pnpm@12.15.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,magenta \"pnpm --filter @bpanel/api dev\" \"pnpm --filter @bpanel/web dev\"",
+    "build": "pnpm --filter @bpanel/web build && pnpm --filter @bpanel/api build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @bpanel/api test",
+    "e2e": "node e2e/smoke.mjs",
+    "db:migrate": "pnpm --filter @bpanel/api db:migrate",
+    "db:seed": "pnpm --filter @bpanel/api db:seed",
+    "agent:build": "cargo build --release -p bpanel-agent",
+    "agent:test": "cargo test -p bpanel-agent",
+    "fmt": "cargo fmt --all"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

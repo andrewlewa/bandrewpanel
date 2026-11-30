@@ -1,0 +1,16 @@
+# BPanel node agent configuration
+# Install at /etc/bpanel/agent.toml with mode 0600.
+
+node_id = "00000000-0000-0000-0000-000000000000"
+# Copy the per-node secret from Admin → Nodes. Never commit the real value.
+secret = "replace-with-the-node-secret"
+bind = "127.0.0.1:8443"
+
+state_dir = "/var/lib/bpanel"
+home_root = "/home"
+backup_dir = "/var/backups/bpanel"
+vmail_root = "/var/vmail"
+php_fpm_dir = "/etc/php"
+
+# Optional: URL of the control plane, used by enrollment helpers.
+# panel_url = "https://panel.example.com"
