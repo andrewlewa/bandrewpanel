@@ -2,6 +2,8 @@
 
 **Multi-node hosting control panel.** A Node.js control plane with a Rust node agent, built for Debian/Ubuntu fleets.
 
+![BPanel dashboard](docs/assets/dashboard.png)
+
 BPanel manages hosting accounts, websites, DNS, mail, databases, SSL, backups, files and resources from one auditable panel. The control plane never runs privileged server commands itself: every node operation is signed and sent to the Rust agent running on that node.
 
 > BPanel is an independent product. It is not affiliated with, endorsed by, or derived from any commercial hosting panel vendor.
