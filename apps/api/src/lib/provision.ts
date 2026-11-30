@@ -151,7 +151,8 @@ async function provisionAccountInner(accountId: string, actorId: string | null):
   }
 
   await query(
-    `UPDATE accounts SET status = 'active', system_password_enc = $2, provisioned_at = now(), provision_steps = $3::jsonb, updated_at = now() WHERE id = $1`,
+    `UPDATE accounts SET status = 'active', system_password_enc = $2, provisioned_at = now(), provision_steps = $3::jsonb, updated_at = now()
+     WHERE id = $1 AND status <> 'terminated'`,
     [accountId, encrypt(password), JSON.stringify(steps)],
   );
   return { steps, account: { ...account, status: 'active' } };

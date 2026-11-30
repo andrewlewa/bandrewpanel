@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type pg from 'pg';
 import { pool, tx } from '../db.js';
+import { fireHooks } from './hooks.js';
 
 export type ActorType = 'user' | 'api_token' | 'system' | 'agent';
 
@@ -68,7 +69,17 @@ export async function writeAudit(input: AuditInput, client?: pg.PoolClient): Pro
     );
   };
   if (client) await run(client);
-  else await tx(run);
+  else {
+    await tx(run);
+    void fireHooks(input.action, {
+      target_type: input.targetType ?? null,
+      target_id: input.targetId ?? null,
+      account_id: input.accountId ?? null,
+      node_id: input.nodeId ?? null,
+      actor_id: input.actorId ?? null,
+      metadata: JSON.parse(metadata) as Record<string, unknown>,
+    });
+  }
 }
 
 export async function verifyAuditChain(limit = 1000): Promise<{ ok: boolean; checked: number; brokenAt: string | null }> {
