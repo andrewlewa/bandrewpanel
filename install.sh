@@ -105,6 +105,7 @@ fi
 chown -R bpanel:bpanel "$APP_DIR"
 
 systemctl enable --now postgresql redis-server >/dev/null 2>&1
+systemctl enable --now bind9 postfix dovecot mariadb >/dev/null 2>&1 || true
 
 if [[ ! -f "$ENV_FILE" ]]; then
   DB_PASS="$(openssl rand -hex 24)"
