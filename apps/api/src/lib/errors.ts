@@ -31,10 +31,11 @@ export function errorPayload(err: unknown): { status: number; body: { ok: false;
   if (err instanceof ApiError) {
     return { status: err.status, body: { ok: false, error: { code: err.code, message: err.message, ...(err.details !== undefined ? { details: err.details } : {}) } } };
   }
-  if (err instanceof ZodError) {
+  if (err instanceof ZodError || (typeof err === 'object' && err !== null && (err as { name?: string }).name === 'ZodError' && Array.isArray((err as { issues?: unknown }).issues))) {
+    const issues = (err as ZodError).issues ?? [];
     return {
       status: 422,
-      body: { ok: false, error: { code: 'validation_failed', message: 'The request contains invalid fields', details: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) } },
+      body: { ok: false, error: { code: 'validation_failed', message: 'The request contains invalid fields', details: issues.map((i) => ({ path: i.path.join('.'), message: i.message })) } },
     };
   }
   const pg = err as { code?: string; constraint?: string; detail?: string };

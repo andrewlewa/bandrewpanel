@@ -58,14 +58,6 @@ export async function buildApp(): Promise<FastifyInstance> {
     throwFileSizeLimit: true,
   });
 
-  await registerAuth(app);
-  await registerRoutes(app);
-
-  const webDist = resolve(import.meta.dirname, '../../web/dist');
-  if (existsSync(webDist)) {
-    await app.register(fastifyStatic, { root: webDist, prefix: '/', wildcard: true, index: ['index.html'] });
-  }
-
   app.setErrorHandler((err, req, reply) => {
     const status = (err as { statusCode?: number }).statusCode;
     if (status === 429) {
@@ -76,6 +68,14 @@ export async function buildApp(): Promise<FastifyInstance> {
     else req.log.info({ code, url: req.url }, 'request rejected');
     return reply.code(code).send(body);
   });
+
+  await registerAuth(app);
+  await registerRoutes(app);
+
+  const webDist = resolve(import.meta.dirname, '../../web/dist');
+  if (existsSync(webDist)) {
+    await app.register(fastifyStatic, { root: webDist, prefix: '/', wildcard: true, index: ['index.html'] });
+  }
 
   app.setNotFoundHandler((req, reply) => {
     if (req.url.startsWith('/api/') || req.url === '/healthz') {
