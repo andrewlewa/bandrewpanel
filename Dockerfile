@@ -6,6 +6,7 @@ WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps ./apps
 COPY packages ./packages
+COPY db ./db
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @bpanel/web build && pnpm --filter @bpanel/api build
 
