@@ -24,6 +24,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: bash -n install.sh apps/web/public/install-agent.sh
       - run: pnpm typecheck
       - run: pnpm build
       - run: pnpm test
@@ -67,11 +68,18 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U bpanel"
           --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       NODE_ENV: test
       PORT: 7000
       HOST: 127.0.0.1
       DATABASE_URL: postgres://bpanel:bpanel@127.0.0.1:5432/bpanel
+      REDIS_URL: redis://127.0.0.1:6379
       ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       SESSION_SECRET: ci-session-secret-with-at-least-32-characters
       BOOTSTRAP_ADMIN_EMAIL: admin@bpanel.local

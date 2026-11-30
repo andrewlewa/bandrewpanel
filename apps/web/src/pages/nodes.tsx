@@ -122,7 +122,7 @@ export function NodesPage() {
           const diskTotal = Number(node.metrics.disk_total_bytes ?? 0);
           return (
             <Card key={node.id} className="group relative overflow-hidden">
-              <div className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-primary/50 to-transparent opacity-0 transition group-hover:opacity-100" />
+              <div className="absolute inset-x-0 top-0 h-px bg-primary/30 opacity-0 transition group-hover:opacity-100" />
               <CardBody>
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">

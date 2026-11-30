@@ -1,0 +1,26 @@
+[Unit]
+Description=BPanel control plane
+Documentation=https://github.com/andrewlewa/bandrewpanel
+After=network-online.target postgresql.service redis-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bpanel
+Group=bpanel
+WorkingDirectory=/opt/bpanel
+EnvironmentFile=/etc/bpanel/api.env
+ExecStart=/usr/bin/node apps/api/dist/index.js
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=30
+LimitNOFILE=65536
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/bpanel
+
+[Install]
+WantedBy=multi-user.target

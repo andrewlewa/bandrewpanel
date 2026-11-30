@@ -73,7 +73,7 @@ export function PackagesPage() {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {packages.data?.items.map((p) => (
           <Card key={p.id} className="relative overflow-hidden">
-            <div className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-primary/60 via-accent/40 to-transparent" />
+            <div className="absolute inset-x-0 top-0 h-px bg-primary/40" />
             <CardBody>
               <div className="flex items-start justify-between gap-3">
                 <div>

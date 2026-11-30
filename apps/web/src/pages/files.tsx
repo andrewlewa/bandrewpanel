@@ -46,11 +46,11 @@ interface FileEntry {
 }
 
 function iconFor(file: FileEntry) {
-  if (file.is_dir) return <Folder className="h-4 w-4 text-[#e2b34b]" />;
+  if (file.is_dir) return <Folder className="h-4 w-4 text-warning" />;
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-  if (['zip', 'tar', 'gz', 'tgz', 'rar', '7z'].includes(ext)) return <FileArchive className="h-4 w-4 text-[#c084fc]" />;
-  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico'].includes(ext)) return <FileImage className="h-4 w-4 text-[#5ec8e5]" />;
-  if (['php', 'js', 'ts', 'tsx', 'py', 'rb', 'go', 'rs', 'css', 'html', 'json', 'yml', 'yaml'].includes(ext)) return <FileCode2 className="h-4 w-4 text-[#7f9cf5]" />;
+  if (['zip', 'tar', 'gz', 'tgz', 'rar', '7z'].includes(ext)) return <FileArchive className="h-4 w-4 text-muted" />;
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico'].includes(ext)) return <FileImage className="h-4 w-4 text-muted" />;
+  if (['php', 'js', 'ts', 'tsx', 'py', 'rb', 'go', 'rs', 'css', 'html', 'json', 'yml', 'yaml'].includes(ext)) return <FileCode2 className="h-4 w-4 text-muted" />;
   if (['txt', 'md', 'log', 'conf', 'ini'].includes(ext)) return <FileText className="h-4 w-4 text-muted" />;
   return <File className="h-4 w-4 text-muted" />;
 }

@@ -95,7 +95,7 @@ function TerminalPanel({ accountId, username }: { accountId: string; username: s
             {history.length === 0 && <p className="text-[#7d8797]">Output appears here. Commands are audited.</p>}
             {history.map((h, i) => (
               <div key={i} className="mb-3 last:mb-0">
-                <p className="text-[#7ab0ff]">$ {h.command}</p>
+                <p className="text-primary">$ {h.command}</p>
                 {h.stdout && <pre className="whitespace-pre-wrap break-words">{h.stdout}</pre>}
                 {h.stderr && <pre className="whitespace-pre-wrap break-words text-[#ff9b9b]">{h.stderr}</pre>}
                 <p className="text-[10px] text-[#7d8797]">exit {h.code}</p>

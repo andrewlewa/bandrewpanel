@@ -18,7 +18,7 @@ import { cn, copyText, type Tone } from '../lib/utils';
 /* ───────────────────────── buttons ───────────────────────── */
 
 const buttonVariants = {
-  primary: 'bg-primary text-white dark:text-[#06101f] hover:bg-primary-hover shadow-[0_1px_0_rgba(255,255,255,0.15)_inset]',
+  primary: 'bg-primary text-primary-foreground hover:bg-primary-hover',
   secondary: 'bg-surface-2 text-foreground border border-border hover:bg-surface-3 hover:border-border-strong',
   ghost: 'text-muted hover:text-foreground hover:bg-surface-2',
   danger: 'bg-danger-soft text-danger border border-danger/25 hover:bg-danger/20',
@@ -67,7 +67,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 
 export function Card({ className, children, ...props }: { className?: string; children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn('card-surface rounded-2xl', className)} {...props}>
+    <div className={cn('card-surface rounded-xl', className)} {...props}>
       {children}
     </div>
   );
@@ -112,7 +112,7 @@ const tones: Record<Tone, string> = {
   success: 'bg-success-soft text-success border-success/20',
   warning: 'bg-warning-soft text-warning border-warning/25',
   danger: 'bg-danger-soft text-danger border-danger/25',
-  info: 'bg-accent/10 text-accent border-accent/20',
+  info: 'bg-surface-3 text-muted border-border',
 };
 
 export function Badge({ tone = 'neutral', children, className, dot }: { tone?: Tone; children: ReactNode; className?: string; dot?: boolean }) {
@@ -139,7 +139,7 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
     <input
       ref={ref}
       className={cn(
-        'h-10 w-full rounded-lg border border-border bg-surface-2/70 px-3 text-sm text-foreground outline-none transition placeholder:text-muted-soft',
+        'h-10 w-full rounded-lg border border-border bg-surface-2/70 px-3 text-sm text-foreground outline-none transition placeholder:text-muted',
         'focus:border-primary/60 focus:bg-surface focus:ring-4 focus:ring-primary/10',
         invalid && 'border-danger/60 focus:border-danger focus:ring-danger/10',
         className,
@@ -154,7 +154,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
     <textarea
       ref={ref}
       className={cn(
-        'w-full rounded-lg border border-border bg-surface-2/70 px-3 py-2.5 text-sm text-foreground outline-none transition placeholder:text-muted-soft',
+        'w-full rounded-lg border border-border bg-surface-2/70 px-3 py-2.5 text-sm text-foreground outline-none transition placeholder:text-muted',
         'focus:border-primary/60 focus:bg-surface focus:ring-4 focus:ring-primary/10',
         className,
       )}
@@ -212,7 +212,7 @@ export function Switch({ checked, onCheckedChange, disabled, label }: { checked:
           disabled && 'opacity-50',
         )}
       >
-        <RSwitch.Thumb className="block h-[18px] w-[18px] translate-x-[2px] rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-[18px] dark:bg-[#06101f]" />
+        <RSwitch.Thumb className="block h-[18px] w-[18px] translate-x-[2px] rounded-full bg-white shadow-sm transition-transform data-[state=checked]:translate-x-[18px]" />
       </RSwitch.Root>
       {label && <span className="text-muted">{label}</span>}
     </label>

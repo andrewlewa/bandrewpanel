@@ -4,7 +4,7 @@ import type { Branding } from '@bpanel/shared';
 
 const DEFAULTS: Record<string, unknown> = {
   'branding.panel_name': env.PANEL_NAME,
-  'branding.accent': '#4f7cff',
+  'branding.accent': '#F97316',
   'branding.support_url': null,
   'branding.logo_url': null,
   'branding.footer_text': 'BPanel — hosting control panel',
@@ -47,7 +47,7 @@ export async function getBranding(): Promise<Branding> {
   const s = await allSettings();
   const value: Branding = {
     panel_name: String(s['branding.panel_name'] ?? 'BPanel'),
-    accent: String(s['branding.accent'] ?? '#4f7cff'),
+    accent: String(s['branding.accent'] ?? '#F97316'),
     support_url: (s['branding.support_url'] as string | null) ?? null,
     logo_url: (s['branding.logo_url'] as string | null) ?? null,
     footer_text: String(s['branding.footer_text'] ?? ''),

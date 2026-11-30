@@ -2,12 +2,14 @@
 
 ## Control plane
 
-`apps/api` is a Fastify application with a PostgreSQL connection pool. It owns all durable state: users, sessions, accounts, packages, nodes, DNS zones, mail metadata, databases, backups, jobs, audit logs and settings.
+`apps/api` is a Fastify application with a PostgreSQL connection pool and an optional Redis client. It owns all durable state: users, sessions, accounts, packages, nodes, DNS zones, mail metadata, databases, backups, jobs, audit logs and settings.
 
 - **Authentication** — Argon2id password hashes, server-side sessions, TOTP 2FA, recovery codes, API tokens (hashed).
 - **Authorization** — role checks plus account scoping (`admin`, `reseller`, `client`). Every account-scoped route resolves the account through `resolveAccount`, never by trusting an ID from the client.
 - **Validation** — Zod schemas on every route, shared schemas in `packages/shared`.
 - **Durability** — migrations run at startup in filename order; jobs are persisted and picked up by a worker pool.
+- **Rate limiting** — `@fastify/rate-limit` uses Redis when `REDIS_URL` is set; a cache outage degrades to per-process limits instead of blocking the panel.
+- **Concurrency** — provisioning and termination are serialized per account; the current lock is process-local (replace with a distributed lease before running multiple API replicas).
 - **Observability** — structured Pino logs, security events, audit hash chain, node resource samples.
 
 ## Node agent
@@ -43,6 +45,15 @@ Operation groups:
 | `cron.*`, `backup.*` | crontabs, archives, restore |
 | `ftp.*`, `firewall.*`, `apps.*` | vsftpd, nftables, systemd app units |
 | `wp.*`, `git.*` | WordPress CLI and Git operations |
+
+## Webhooks and webmail
+
+- `lib/hooks.ts` delivers admin-managed webhooks from the audit trail with an
+  HMAC-SHA256 signature and a six-second timeout. Delivery failures are recorded
+  on the hook row and never fail the original operation.
+- `routes/webmail.ts` connects directly to the mailbox's IMAPS endpoint and the
+  node's submission port. Mailbox passwords are decrypted per request and never
+  cached in browser storage.
 
 ## Multi-node routing
 

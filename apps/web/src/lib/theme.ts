@@ -8,11 +8,12 @@ function resolve(theme: Theme): 'light' | 'dark' {
 }
 
 export function useTheme() {
-  const [theme, setThemeState] = useState<Theme>(() => (localStorage.getItem('bpa_theme') as Theme) || 'system');
+  const [theme, setThemeState] = useState<Theme>(() => (localStorage.getItem('bpa_theme') as Theme) || 'dark');
 
   const apply = useCallback((next: Theme) => {
     const effective = resolve(next);
     document.documentElement.classList.toggle('dark', effective === 'dark');
+    document.documentElement.classList.toggle('light', effective === 'light');
     document.documentElement.style.colorScheme = effective;
   }, []);
 

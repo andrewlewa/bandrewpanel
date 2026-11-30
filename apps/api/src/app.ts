@@ -10,6 +10,7 @@ import { env, isProd } from './env.js';
 import { registerAuth } from './plugins/auth.js';
 import { errorPayload } from './lib/errors.js';
 import { registerRoutes } from './routes/index.js';
+import { connectRedis } from './lib/redis.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -27,6 +28,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   await app.register(cookie, {});
+  const redis = await connectRedis();
   await app.register(helmet, {
     contentSecurityPolicy: {
       directives: {
@@ -52,6 +54,8 @@ export async function buildApp(): Promise<FastifyInstance> {
     timeWindow: '1 minute',
     allowList: (req) => req.url === '/healthz',
     keyGenerator: (req) => req.ip,
+    redis: redis ?? undefined,
+    skipOnError: true,
   });
   await app.register(multipart, {
     limits: { fileSize: 5 * 1024 * 1024 * 1024, files: 10, fieldSize: 1024 * 1024 },

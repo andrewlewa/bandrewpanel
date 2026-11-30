@@ -22,6 +22,8 @@ const schema = z.object({
   NODE_POLL_INTERVAL_MS: z.coerce.number().int().default(30000),
   SMTP_URL: z.string().optional(),
   SMTP_FROM: z.string().default('BPanel <no-reply@bpanel.local>'),
+  REDIS_URL: z.string().url().optional(),
+  COOKIE_SECURE: z.enum(['true', 'false']).optional(),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -33,6 +35,7 @@ if (!parsed.success) {
 export const env = parsed.data;
 export const isProd = env.NODE_ENV === 'production';
 export const isTest = env.NODE_ENV === 'test';
+export const secureCookies = env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : isProd;
 
 if (isProd && !env.ENCRYPTION_KEY) {
   console.error('ENCRYPTION_KEY is required in production');

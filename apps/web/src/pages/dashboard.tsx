@@ -20,7 +20,7 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import { Area, AreaChart, ResponsiveContainer, Tooltip as ChartTooltip } from 'recharts';
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatBytes, formatDate, mbToBytes, pct, relativeTime, statusTone, titleCase } from '../lib/utils';
@@ -106,6 +106,7 @@ function AdminDashboardView({ data }: { data: AdminDashboard }) {
   const chartData = useMemo(
     () =>
       (history?.items ?? []).map((p) => ({
+        ts: new Date(p.captured_at).getTime(),
         time: new Date(p.captured_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         cpu: Number(p.cpu_percent?.toFixed(1) ?? 0),
       })),
@@ -132,17 +133,17 @@ function AdminDashboardView({ data }: { data: AdminDashboard }) {
 
       <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Active accounts" value={data.totals.accounts_active ?? 0} sub={`${data.totals.accounts_suspended ?? 0} suspended · ${data.totals.accounts_pending ?? 0} pending`} icon={<Users className="h-4 w-4" />} />
-        <StatCard label="Fleet health" value={`${online}/${totalNodes}`} sub={online === totalNodes && totalNodes > 0 ? 'All agents responding' : 'Attention required'} icon={<Server className="h-4 w-4" />} tone={healthTone === 'success' ? 'success' : healthTone === 'danger' ? 'danger' : 'warning'} />
+        <StatCard label="Fleet health" value={`${online}/${totalNodes}`} sub={issues.length ? `${issues.length} service issue${issues.length === 1 ? '' : 's'}` : online === totalNodes && totalNodes > 0 ? 'All agents responding' : 'Attention required'} icon={<Server className="h-4 w-4" />} tone={healthTone === 'success' ? 'success' : healthTone === 'danger' ? 'danger' : 'warning'} />
         <StatCard label="Domains managed" value={data.totals.domains ?? 0} sub={`${data.totals.zones ?? 0} DNS zones`} icon={<Globe2 className="h-4 w-4" />} tone="info" />
         <StatCard label="Mailboxes" value={data.totals.mailboxes ?? 0} sub={`${data.totals.mail_domains ?? 0} mail domains · ${data.totals.clients ?? 0} customers`} icon={<Mail className="h-4 w-4" />} tone="info" />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[1.65fr_1fr]">
-        <Card className="overflow-hidden">
-          <CardHeader action={<Badge tone={healthTone === 'success' ? 'success' : healthTone === 'danger' ? 'danger' : 'warning'} dot>{healthTone === 'success' ? 'Operational' : 'Degraded'}</Badge>}>
+        <Card className="flex flex-col overflow-hidden">
+          <CardHeader action={<Badge tone={healthTone === 'success' ? 'success' : healthTone === 'danger' ? 'danger' : 'warning'} dot>{issues.length ? 'Degraded' : healthTone === 'success' ? 'Operational' : 'Degraded'}</Badge>}>
             <CardTitle subtitle="CPU, memory and storage across every node">Fleet</CardTitle>
           </CardHeader>
-          <div className="divide-y divide-border">
+          <div className="flex-1 divide-y divide-border">
             {data.nodes.map((node) => {
               const cpu = Number(node.metrics.cpu_percent ?? 0);
               const memUsed = Number(node.metrics.mem_used_bytes ?? 0);
@@ -161,8 +162,9 @@ function AdminDashboardView({ data }: { data: AdminDashboard }) {
                         <StatusBadge status={node.status} />
                       </div>
                       <p className="mt-0.5 truncate text-[11px] text-muted">
-                        {node.roles.join(' · ')} {node.version ? `· agent ${node.version}` : ''} · heartbeat {relativeTime(node.last_heartbeat_at)}
+                        {node.roles.join(' · ')} {node.version ? `· agent ${node.version}` : ''}
                       </p>
+                      <p className="truncate text-[10px] text-muted-soft">heartbeat {relativeTime(node.last_heartbeat_at)}</p>
                     </div>
                   </div>
                   <div className="grid w-full grid-cols-3 gap-3 sm:w-[330px]">
@@ -184,6 +186,14 @@ function AdminDashboardView({ data }: { data: AdminDashboard }) {
             })}
             {!data.nodes.length && <div className="px-5 py-10 text-center text-sm text-muted">No nodes yet. Add your first node to start provisioning.</div>}
           </div>
+          {data.nodes.length > 0 && (
+            <div className="mt-auto flex items-center justify-between border-t border-border px-5 py-3 text-[11px] text-muted">
+              <span>{online}/{totalNodes} agents online</span>
+              <Link to="/nodes" className="inline-flex items-center gap-1 text-muted transition hover:text-foreground">
+                Manage nodes <ArrowRight className="h-3 w-3" />
+              </Link>
+            </div>
+          )}
         </Card>
 
         <div className="space-y-5">
@@ -191,18 +201,15 @@ function AdminDashboardView({ data }: { data: AdminDashboard }) {
             <CardHeader action={<Activity className="h-4 w-4 text-muted" />}>
               <CardTitle subtitle={primaryNode ? `${primaryNode.name} · last 12 hours` : 'No node data'}>CPU load</CardTitle>
             </CardHeader>
-            <div className="h-[150px] px-2 pb-2 pt-4">
+            <div className="h-[180px] px-2 pb-2 pt-4">
               {chartData.length > 1 ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={chartData} margin={{ top: 4, right: 10, left: 0, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="cpuFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.35} />
-                        <stop offset="100%" stopColor="var(--primary)" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <ChartTooltip contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, fontSize: 11 }} />
-                    <Area type="monotone" dataKey="cpu" stroke="var(--primary)" strokeWidth={1.7} fill="url(#cpuFill)" isAnimationActive={false} />
+                    <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" vertical={false} />
+                    <XAxis dataKey="ts" type="number" scale="time" domain={['dataMin', 'dataMax']} tick={{ fill: 'var(--muted)', fontSize: 10 }} tickLine={false} axisLine={false} minTickGap={30} tickFormatter={(v) => new Date(Number(v)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} />
+                    <YAxis domain={[0, 100]} tick={{ fill: 'var(--muted)', fontSize: 10 }} tickLine={false} axisLine={false} width={34} tickMargin={4} tickFormatter={(v) => `${v}%`} />
+                    <ChartTooltip labelFormatter={(v) => new Date(Number(v)).toLocaleString()} contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, fontSize: 11 }} />
+                    <Area type="monotone" dataKey="cpu" stroke="var(--primary)" strokeWidth={1.7} fill="var(--primary)" fillOpacity={0.12} isAnimationActive={false} />
                   </AreaChart>
                 </ResponsiveContainer>
               ) : (
@@ -214,7 +221,7 @@ function AdminDashboardView({ data }: { data: AdminDashboard }) {
           </Card>
 
           <Card>
-            <CardHeader action={<Link to="/security" className="text-[11px] font-medium text-primary hover:underline">Open</Link>}>
+            <CardHeader action={<Link to="/security" className="text-[11px] font-medium text-muted transition hover:text-foreground">Open</Link>}>
               <CardTitle subtitle="Events that may need a human">Attention</CardTitle>
             </CardHeader>
             <div className="divide-y divide-border">
@@ -248,7 +255,7 @@ function AdminDashboardView({ data }: { data: AdminDashboard }) {
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[1.65fr_1fr]">
         <Card className="overflow-hidden">
-          <CardHeader action={<Link to="/accounts" className="text-[11px] font-medium text-primary hover:underline">All accounts</Link>}>
+          <CardHeader action={<Link to="/accounts" className="text-[11px] font-medium text-muted transition hover:text-foreground">All accounts</Link>}>
             <CardTitle subtitle="Highest storage consumption">Top accounts</CardTitle>
           </CardHeader>
           <div className="divide-y divide-border">
@@ -269,7 +276,7 @@ function AdminDashboardView({ data }: { data: AdminDashboard }) {
         </Card>
 
         <Card className="overflow-hidden">
-          <CardHeader action={<Link to="/monitoring" className="text-[11px] font-medium text-primary hover:underline">Activity</Link>}>
+          <CardHeader action={<Link to="/monitoring" className="text-[11px] font-medium text-muted transition hover:text-foreground">Activity</Link>}>
             <CardTitle subtitle="Latest control-plane operations">Recent jobs</CardTitle>
           </CardHeader>
           <div className="divide-y divide-border">
@@ -329,44 +336,38 @@ function ClientDashboardView({ data, name }: { data: ClientDashboard; name: stri
         }
       />
 
-      <div className="mb-5 overflow-hidden rounded-2xl border border-white/[0.06] bg-[linear-gradient(120deg,#0d1526_0%,#101a30_40%,#0b1220_100%)] text-white shadow-[0_20px_60px_-30px_rgba(20,50,120,0.9)]">
+      <div className="mb-5 overflow-hidden rounded-xl border border-border bg-surface">
         <div className="relative p-6 lg:p-7">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(600px_200px_at_10%_0%,rgba(111,155,255,0.25),transparent_60%),radial-gradient(500px_200px_at_90%_100%,rgba(79,209,224,0.14),transparent_60%)]" />
           <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">
               <div className="mb-2 flex items-center gap-2">
                 <Badge tone={statusTone(account.status)} dot>{titleCase(account.status)}</Badge>
-                <span className="text-[11px] text-white/40">on {account.node_name ?? 'node'}</span>
+                <span className="text-[11px] text-muted">on {account.node_name ?? 'node'}</span>
               </div>
               <h2 className="truncate text-[28px] font-semibold tracking-[-0.035em]">{account.domain}</h2>
-              <p className="mt-1 text-[12px] text-white/45">
+              <p className="mt-1 text-[12px] text-muted">
                 {account.package_name ?? 'Custom plan'} · {account.home_dir} · <span className="font-mono">{account.username}</span>
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
-                <Link to="/files" className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/10 px-3 text-[12px] font-medium text-white/90 transition hover:bg-white/15">
+                <Link to="/files" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 text-[12px] font-medium text-foreground transition hover:bg-surface-3">
                   <FolderOpen className="h-3.5 w-3.5" /> Files
                 </Link>
-                <Link to="/domains" className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/10 px-3 text-[12px] font-medium text-white/90 transition hover:bg-white/15">
+                <Link to="/domains" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 text-[12px] font-medium text-foreground transition hover:bg-surface-3">
                   <Globe2 className="h-3.5 w-3.5" /> Domains
                 </Link>
-                <Link to="/security" className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/10 px-3 text-[12px] font-medium text-white/90 transition hover:bg-white/15">
+                <Link to="/security" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 text-[12px] font-medium text-foreground transition hover:bg-surface-3">
                   <ShieldCheck className="h-3.5 w-3.5" /> Security
                 </Link>
               </div>
             </div>
             <div className="flex gap-5 sm:gap-7">
               <div className="text-center">
-                <ProgressRing
-                  value={diskPct}
-                  size={96}
-                  label={`${diskPct.toFixed(0)}%`}
-                  sublabel="disk"
-                />
-                <p className="mt-1 text-[10px] text-white/40">{formatBytes(mbToBytes(account.disk_used_mb))} / {formatBytes(mbToBytes(account.disk_mb))}</p>
+                <ProgressRing value={diskPct} size={96} label={`${diskPct.toFixed(0)}%`} sublabel="disk" />
+                <p className="mt-1 text-[10px] text-muted">{formatBytes(mbToBytes(account.disk_used_mb))} / {formatBytes(mbToBytes(account.disk_mb))}</p>
               </div>
               <div className="text-center">
                 <ProgressRing value={bwPct} size={96} label={`${bwPct.toFixed(0)}%`} sublabel="bandwidth" />
-                <p className="mt-1 text-[10px] text-white/40">{formatBytes(mbToBytes(account.bandwidth_used_mb))} / {formatBytes(mbToBytes(account.bandwidth_mb))}</p>
+                <p className="mt-1 text-[10px] text-muted">{formatBytes(mbToBytes(account.bandwidth_used_mb))} / {formatBytes(mbToBytes(account.bandwidth_mb))}</p>
               </div>
             </div>
           </div>
@@ -382,7 +383,7 @@ function ClientDashboardView({ data, name }: { data: ClientDashboard; name: stri
 
       <div className="grid gap-5 xl:grid-cols-[1.45fr_1fr]">
         <Card>
-          <CardHeader action={<Link to="/monitoring" className="text-[11px] font-medium text-primary hover:underline">Details</Link>}>
+          <CardHeader action={<Link to="/monitoring" className="text-[11px] font-medium text-muted transition hover:text-foreground">Details</Link>}>
             <CardTitle subtitle="Your plan limits and current consumption">Resource usage</CardTitle>
           </CardHeader>
           <CardBody className="space-y-4">
@@ -420,7 +421,7 @@ function ClientDashboardView({ data, name }: { data: ClientDashboard; name: stri
         </Card>
 
         <Card>
-          <CardHeader action={<Link to="/domains" className="text-[11px] font-medium text-primary hover:underline">Manage</Link>}>
+          <CardHeader action={<Link to="/domains" className="text-[11px] font-medium text-muted transition hover:text-foreground">Manage</Link>}>
             <CardTitle subtitle="Domains on this account">Websites</CardTitle>
           </CardHeader>
           <div className="divide-y divide-border">

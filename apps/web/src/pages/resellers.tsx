@@ -60,7 +60,7 @@ export function ResellersPage() {
         <div className="divide-y divide-border">
           {data.data?.items.map((r) => (
             <div key={r.id} className="flex items-center gap-3 px-5 py-3">
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-primary/25 to-accent/20 text-[11px] font-semibold text-primary">{initials(r.full_name ?? r.username)}</span>
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-primary-soft text-[11px] font-semibold text-primary">{initials(r.full_name ?? r.username)}</span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-medium">{r.full_name ?? r.username}</p>
                 <p className="truncate text-[10.5px] text-muted">{r.email} · joined {formatDate(r.created_at, false)}</p>

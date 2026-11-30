@@ -21,7 +21,7 @@ BPanel deliberately avoids copying third-party product names. Optional ecosystem
 | Domains | DNS zone editor (A/AAAA/CNAME/MX/TXT/SRV/CAA/DMARC), DNSSEC | Yes | BIND validation, DNSSEC policy toggle |
 | Domains | propagation/lookup | Yes | resolver check endpoint |
 | Websites | deployment, hosting, PHP version, PHP INI | Yes | per-account PHP-FPM pool |
-| Websites | WordPress install/update/plugins/staging/clone | Yes/Integration | install, update, plugin and theme actions; staging clone is not automated |
+| Websites | WordPress install/update/plugins/staging/clone | Implemented/Partial | install, update, plugin and theme actions; staging clone is not automated |
 | Websites | site builder, SEO tools, site quality monitoring | Planned | integration boundary |
 | Websites | error pages, MIME types, handlers, directory index | Yes | nginx include per domain |
 | Websites | hotlink protection, leech protection | Yes | nginx referer/connection rules |
@@ -59,7 +59,7 @@ BPanel deliberately avoids copying third-party product names. Optional ecosystem
 | Mail server | Postfix/Dovecot config, queue, SPF/DKIM/DMARC, rate limits | Node/Partial | queue/config managed; per-domain rate limiting planned |
 | Web server | nginx vhosts, PHP-FPM, modules, logs, optimization | Yes/Node | PHP versions and pools; module UI planned |
 | Database server | PostgreSQL/MariaDB config, users, remote, repair/optimize | Node | DB-level operations; server config file editor planned |
-| Backup | schedules, retention, destinations, full/server backup, verify | Yes/Integration | local schedules/retention; S3, SFTP, FTP and WebDAV uploads through rclone |
+| Backup | schedules, retention, destinations, full/server backup, verify | Implemented/Partial | account schedules, retention, checksums and S3/SFTP/FTP/WebDAV uploads; full-server backup is not automated |
 | Security | brute-force protection, firewall, ModSecurity, SSH policy, password policy, advisor | Partial | login throttling, nftables, SSH keys, policy settings; WAF rules table |
 | Server config | hostname, nameservers, resolver, time, services, log rotation | Partial | hostname/time/services; resolver UI planned |
 | Software | APT package search/install/remove, OS updates, PHP install | Yes | agent package operations |
@@ -85,4 +85,5 @@ Every item marked **Yes** has been exercised on a Debian/Ubuntu node through the
 
 - account provisioning, website vhost, PHP execution, DNS resolution, mail delivery, Sieve filtering/autoresponder, database user login, SSL, FTP, firewall block/unblock, cron, backups, suspend/unsuspend, WordPress install, Git clone, command runner;
 - migrations and seed on PostgreSQL 18;
-- `pnpm typecheck`, `pnpm build`, `pnpm test`, `cargo test`, API smoke test, nginx/BIND/Postfix/Dovecot configuration checks.
+- `pnpm typecheck`, `pnpm build`, `pnpm test`, `cargo test`, API smoke test, nginx/BIND/Postfix/Dovecot configuration checks, Redis `PING` and `/healthz`.
+- Installer shell syntax and systemd unit checks; run the one-line install on a staging host before production (see `docs/INSTALL.md`).

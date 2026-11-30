@@ -1,0 +1,323 @@
+#!/usr/bin/env bash
+# BPanel one-line installer for Debian/Ubuntu.
+#
+#   curl -fsSL https://raw.githubusercontent.com/andrewlewa/bandrewpanel/main/install.sh \
+#     | sudo env BPANEL_DOMAIN=panel.example.com BPANEL_ADMIN_EMAIL=you@example.com bash
+#
+# Environment:
+#   BPANEL_DOMAIN          Public panel hostname (A/AAAA record must point here)
+#   BPANEL_ADMIN_EMAIL     ACME + bootstrap admin address
+#   BPANEL_ADMIN_PASSWORD  Optional; generated and stored in /root/.bpanel-credentials
+#   BPANEL_DIR             Install directory (default /opt/bpanel)
+#   BPANEL_REF             Git branch/tag (default main)
+#   BPANEL_ALLOW_HTTP=1    Local-only HTTP mode for testing (binds 127.0.0.1:8080)
+set -euo pipefail
+
+REPO_URL="${BPANEL_REPO_URL:-https://github.com/andrewlewa/bandrewpanel.git}"
+REF="${BPANEL_REF:-main}"
+APP_DIR="${BPANEL_DIR:-/opt/bpanel}"
+DATA_DIR="/var/lib/bpanel"
+ENV_FILE="/etc/bpanel/api.env"
+AGENT_FILE="/etc/bpanel/agent.toml"
+DOMAIN="${BPANEL_DOMAIN:-}"
+ALLOW_HTTP="${BPANEL_ALLOW_HTTP:-0}"
+ADMIN_EMAIL="${BPANEL_ADMIN_EMAIL:-admin@bpanel.local}"
+PANEL_NAME="${BPANEL_PANEL_NAME:-BPanel}"
+
+if [[ $EUID -ne 0 ]]; then
+  echo "BPanel installer must run as root." >&2
+  exit 1
+fi
+
+if [[ -z "$DOMAIN" && "$ALLOW_HTTP" != "1" ]]; then
+  cat >&2 <<'EOF'
+Set BPANEL_DOMAIN to the panel hostname. BPanel runs in production mode with
+secure cookies, so it needs HTTPS. Example:
+
+  curl -fsSL https://raw.githubusercontent.com/andrewlewa/bandrewpanel/main/install.sh \
+    | sudo env BPANEL_DOMAIN=panel.example.com BPANEL_ADMIN_EMAIL=you@example.com bash
+
+For a local-only test over SSH port forwarding, add BPANEL_ALLOW_HTTP=1.
+EOF
+  exit 1
+fi
+
+if [[ -n "$DOMAIN" && ! "$DOMAIN" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]; then
+  echo "BPANEL_DOMAIN is not a valid hostname." >&2
+  exit 1
+fi
+
+if ! command -v apt-get >/dev/null 2>&1; then
+  echo "This installer supports Debian/Ubuntu (apt-get) hosts." >&2
+  exit 1
+fi
+# shellcheck source=/dev/null
+. /etc/os-release
+case "${ID:-}" in
+  ubuntu|debian) ;;
+  *) echo "Unsupported distribution: ${ID:-unknown}. Use Debian 12+ or Ubuntu 24.04+." >&2; exit 1 ;;
+esac
+
+export DEBIAN_FRONTEND=noninteractive
+export DOTENV_CONFIG_QUIET=true
+echo "[BPanel] Installing system packages…"
+apt-get update -y
+apt-get install -y --no-install-recommends \
+  curl ca-certificates git build-essential pkg-config libssl-dev jq openssl \
+  postgresql redis-server nginx certbot python3-certbot-nginx nftables quota \
+  rclone zip unzip rsync ufw
+
+# Hosting services. Meta packages keep this portable across Ubuntu releases.
+apt-get install -y --no-install-recommends \
+  bind9 bind9utils postfix dovecot-core dovecot-imapd dovecot-pop3d dovecot-lmtpd \
+  vsftpd mariadb-server php-fpm php-cli php-mysql php-curl php-mbstring php-xml php-zip php-gd php-intl
+
+# Node.js 22+.
+NODE_MAJOR=0
+if command -v node >/dev/null 2>&1; then NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0); fi
+if [[ ! -x /usr/bin/node ]] || [[ "$NODE_MAJOR" -lt 22 ]]; then
+  echo "[BPanel] Installing Node.js 22…"
+  curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+  apt-get install -y nodejs
+fi
+export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+corepack enable >/dev/null 2>&1 || true
+corepack prepare pnpm@12.15.0 --activate >/dev/null 2>&1 || npm install -g pnpm@12.15.0
+
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "[BPanel] Installing Rust toolchain…"
+  apt-get install -y --no-install-recommends rustc cargo
+fi
+
+getent group bpanel >/dev/null || groupadd --system bpanel
+id bpanel >/dev/null 2>&1 || useradd --system --gid bpanel --home-dir "$DATA_DIR" --shell /usr/sbin/nologin bpanel
+install -d -o bpanel -g bpanel -m 0750 "$DATA_DIR"
+install -d -o root -g bpanel -m 0750 /etc/bpanel
+
+echo "[BPanel] Fetching source…"
+if [[ -d "$APP_DIR/.git" ]]; then
+  git -C "$APP_DIR" fetch --depth 1 origin "$REF"
+  git -C "$APP_DIR" checkout -q FETCH_HEAD
+else
+  install -d -o bpanel -g bpanel -m 0750 "$APP_DIR"
+  git clone --depth 1 --branch "$REF" "$REPO_URL" "$APP_DIR"
+fi
+chown -R bpanel:bpanel "$APP_DIR"
+
+systemctl enable --now postgresql redis-server >/dev/null 2>&1
+
+if [[ ! -f "$ENV_FILE" ]]; then
+  DB_PASS="$(openssl rand -hex 24)"
+  DB_URL="postgres://bpanel:${DB_PASS}@127.0.0.1:5432/bpanel"
+  ENCRYPTION_KEY="$(openssl rand -base64 32)"
+  SESSION_SECRET="$(openssl rand -hex 32)"
+  ADMIN_PASSWORD="${BPANEL_ADMIN_PASSWORD:-$(openssl rand -hex 16)}"
+  if runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='bpanel'" | grep -q 1; then
+    runuser -u postgres -- psql -v ON_ERROR_STOP=1 -c "ALTER ROLE bpanel WITH LOGIN PASSWORD '$DB_PASS'" >/dev/null
+  else
+    runuser -u postgres -- psql -v ON_ERROR_STOP=1 -c "CREATE ROLE bpanel LOGIN PASSWORD '$DB_PASS'" >/dev/null
+  fi
+  runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_database WHERE datname='bpanel'" | grep -q 1 || runuser -u postgres -- createdb -O bpanel bpanel
+else
+  echo "[BPanel] Keeping existing $ENV_FILE secrets."
+  set -a
+  # shellcheck disable=SC1090
+  . "$ENV_FILE"
+  set +a
+  DB_URL="${DATABASE_URL:-}"
+  [[ -n "$DB_URL" ]] || { echo "Existing $ENV_FILE has no DATABASE_URL." >&2; exit 1; }
+  ENCRYPTION_KEY="${ENCRYPTION_KEY:-}"
+  SESSION_SECRET="${SESSION_SECRET:-}"
+  ADMIN_PASSWORD="${BOOTSTRAP_ADMIN_PASSWORD:-}"
+  ADMIN_EMAIL="${BOOTSTRAP_ADMIN_EMAIL:-$ADMIN_EMAIL}"
+  [[ -n "$ENCRYPTION_KEY" && -n "$SESSION_SECRET" && -n "$ADMIN_PASSWORD" ]] || {
+    echo "Existing $ENV_FILE is missing required secrets; back it up and remove it to reinstall." >&2
+    exit 1
+  }
+  DB_PASS=""
+fi
+
+PUBLIC_URL="https://$DOMAIN"
+COOKIE_SECURE="true"
+if [[ "$ALLOW_HTTP" == "1" && -z "$DOMAIN" ]]; then
+  PUBLIC_URL="http://127.0.0.1:8080"
+  COOKIE_SECURE="false"
+fi
+cat > "$ENV_FILE" <<EOF
+NODE_ENV=production
+PORT=7000
+HOST=127.0.0.1
+PUBLIC_URL=$PUBLIC_URL
+PANEL_NAME=$PANEL_NAME
+DATABASE_URL=$DB_URL
+REDIS_URL=redis://127.0.0.1:6379
+ENCRYPTION_KEY=$ENCRYPTION_KEY
+SESSION_SECRET=$SESSION_SECRET
+BOOTSTRAP_ADMIN_EMAIL=$ADMIN_EMAIL
+BOOTSTRAP_ADMIN_USERNAME=admin
+BOOTSTRAP_ADMIN_PASSWORD=$ADMIN_PASSWORD
+COOKIE_SECURE=$COOKIE_SECURE
+AGENT_TIMEOUT_MS=30000
+NODE_POLL_INTERVAL_MS=30000
+EOF
+chmod 600 "$ENV_FILE"
+chown root:root "$ENV_FILE"
+
+echo "[BPanel] Building control plane and agent…"
+runuser -u bpanel -- env HOME="$DATA_DIR" PATH="$PATH" bash -lc "cd '$APP_DIR' && pnpm install --frozen-lockfile && pnpm build"
+runuser -u bpanel -- env HOME="$DATA_DIR" PATH="$PATH" bash -lc "cd '$APP_DIR' && cargo build --release -p bpanel-agent"
+
+install -m 0755 "$APP_DIR/target/release/bpanel-agent" /usr/local/bin/bpanel-agent
+install -m 0644 "$APP_DIR/infra/bpanel-agent.service" /etc/systemd/system/bpanel-agent.service
+install -m 0644 "$APP_DIR/infra/bpanel-api.service" /etc/systemd/system/bpanel-api.service
+
+# The first migration needs the environment; the API also applies migrations on boot.
+runuser -u bpanel -- env HOME="$DATA_DIR" PATH="$PATH" bash -lc "cd '$APP_DIR' && node apps/api/dist/scripts/migrate.js"
+
+# Create the local node and capture its one-time secret without echoing it.
+NODE_JSON="$(runuser -u bpanel -- env HOME="$DATA_DIR" PATH="$PATH" \
+  BPANEL_NODE_NAME="node-local" BPANEL_NODE_HOSTNAME="$(hostname -f 2>/dev/null || hostname)" \
+  BPANEL_NODE_ADDRESS="127.0.0.1" BPANEL_NODE_PORT="8443" \
+  BPANEL_NODE_ROLES="web,mail,dns,db,backup" \
+  bash -lc "cd '$APP_DIR' && node apps/api/dist/scripts/create-node.js")"
+NODE_ID="$(jq -r '.id' <<<"$NODE_JSON")"
+NODE_SECRET="$(jq -r '.secret // empty' <<<"$NODE_JSON")"
+if [[ -z "$NODE_SECRET" && ! -f "$AGENT_FILE" ]]; then
+  NODE_JSON="$(runuser -u bpanel -- env HOME="$DATA_DIR" PATH="$PATH" BPANEL_NODE_ROTATE_SECRET=1 \
+    BPANEL_NODE_NAME="node-local" BPANEL_NODE_HOSTNAME="$(hostname -f 2>/dev/null || hostname)" \
+    BPANEL_NODE_ADDRESS="127.0.0.1" BPANEL_NODE_PORT="8443" BPANEL_NODE_ROLES="web,mail,dns,db,backup" \
+    bash -lc "cd '$APP_DIR' && node apps/api/dist/scripts/create-node.js")"
+  NODE_SECRET="$(jq -r '.secret' <<<"$NODE_JSON")"
+fi
+if [[ ! -f "$AGENT_FILE" ]]; then
+  [[ -n "$NODE_SECRET" ]] || { echo "Could not obtain the node secret." >&2; exit 1; }
+  cat > "$AGENT_FILE" <<EOF
+node_id = "$NODE_ID"
+secret = "$NODE_SECRET"
+bind = "127.0.0.1:8443"
+
+state_dir = "$DATA_DIR"
+home_root = "/home"
+backup_dir = "/var/backups/bpanel"
+vmail_root = "/var/vmail"
+php_fpm_dir = "/etc/php"
+panel_url = "$([[ -n "$DOMAIN" ]] && echo "https://$DOMAIN" || echo "http://127.0.0.1:8080")"
+EOF
+  chmod 600 "$AGENT_FILE"
+else
+  chmod 600 "$AGENT_FILE"
+fi
+install -d -o root -g root -m 0700 /var/backups/bpanel
+
+PUBLIC_URL="https://$DOMAIN"
+COOKIE_SECURE="true"
+if [[ "$ALLOW_HTTP" == "1" && -z "$DOMAIN" ]]; then
+  PUBLIC_URL="http://127.0.0.1:8080"
+  COOKIE_SECURE="false"
+fi
+
+cat > "$ENV_FILE" <<EOF
+NODE_ENV=production
+PORT=7000
+HOST=127.0.0.1
+PUBLIC_URL=$PUBLIC_URL
+PANEL_NAME=$PANEL_NAME
+DATABASE_URL=$DB_URL
+REDIS_URL=redis://127.0.0.1:6379
+ENCRYPTION_KEY=$ENCRYPTION_KEY
+SESSION_SECRET=$SESSION_SECRET
+BOOTSTRAP_ADMIN_EMAIL=$ADMIN_EMAIL
+BOOTSTRAP_ADMIN_USERNAME=admin
+BOOTSTRAP_ADMIN_PASSWORD=$ADMIN_PASSWORD
+COOKIE_SECURE=$COOKIE_SECURE
+AGENT_TIMEOUT_MS=30000
+NODE_POLL_INTERVAL_MS=30000
+EOF
+chmod 600 "$ENV_FILE"
+chown root:root "$ENV_FILE"
+
+# Nginx reverse proxy.
+if [[ "$ALLOW_HTTP" == "1" && -z "$DOMAIN" ]]; then
+  LISTEN="127.0.0.1:8080"
+  LISTEN6="[::1]:8080"
+  SERVER_NAME="_"
+else
+  LISTEN="80"
+  LISTEN6="[::]:80"
+  SERVER_NAME="$DOMAIN"
+fi
+cat > /etc/nginx/sites-available/bpanel <<EOF
+server {
+    listen $LISTEN;
+    listen $LISTEN6;
+    server_name $SERVER_NAME;
+    server_tokens off;
+    client_max_body_size 512m;
+
+    location / {
+        proxy_pass http://127.0.0.1:7000;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        proxy_buffering off;
+    }
+}
+EOF
+rm -f /etc/nginx/sites-enabled/default
+ln -sf /etc/nginx/sites-available/bpanel /etc/nginx/sites-enabled/bpanel
+nginx -t
+systemctl enable --now nginx
+systemctl reload nginx
+
+if [[ -n "$DOMAIN" ]]; then
+  echo "[BPanel] Requesting a TLS certificate for $DOMAIN…"
+  if certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --redirect -m "$ADMIN_EMAIL"; then
+    PUBLIC_URL="https://$DOMAIN"
+    COOKIE_SECURE="true"
+  else
+    echo "[BPanel] WARNING: certificate issuance failed. The panel remains on HTTP." >&2
+    echo "Fix DNS for $DOMAIN, then run: certbot --nginx -d $DOMAIN --redirect" >&2
+    PUBLIC_URL="http://$DOMAIN"
+    COOKIE_SECURE="false"
+    sed -i "s#^PUBLIC_URL=.*#PUBLIC_URL=$PUBLIC_URL#; s#^COOKIE_SECURE=.*#COOKIE_SECURE=$COOKIE_SECURE#" "$ENV_FILE"
+  fi
+fi
+
+systemctl daemon-reload
+systemctl enable --now bpanel-agent
+systemctl enable --now bpanel-api
+
+echo "[BPanel] Waiting for the API health check…"
+for _ in $(seq 1 40); do
+  if curl -fsS -m 2 http://127.0.0.1:7000/healthz >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+if ! curl -fsS -m 3 http://127.0.0.1:7000/healthz >/dev/null 2>&1; then
+  echo "BPanel API did not become healthy. Inspect:" >&2
+  echo "  journalctl -u bpanel-api -n 100 --no-pager" >&2
+  exit 1
+fi
+
+cat > /root/.bpanel-credentials <<EOF
+BPanel URL: $PUBLIC_URL
+Admin email: $ADMIN_EMAIL
+Admin password: $ADMIN_PASSWORD
+Local API: http://127.0.0.1:7000
+Node: $NODE_ID
+Config: $ENV_FILE
+EOF
+chmod 600 /root/.bpanel-credentials
+
+echo
+echo "BPanel is installed."
+echo "  URL:      $PUBLIC_URL"
+echo "  Admin:    $ADMIN_EMAIL"
+echo "  Password: stored in /root/.bpanel-credentials (mode 0600)"
+echo "  Health:   $(curl -fsS -m 3 http://127.0.0.1:7000/healthz)"
+echo
+echo "Production checklist: point DNS at this host, keep 8443 on a private network,"
+echo "enable a firewall, and change the bootstrap password after first login."

@@ -3,7 +3,7 @@ import '@fastify/cookie';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { SessionInfo, UserPublic } from '@bpanel/shared';
 import { query } from '../db.js';
-import { env, isProd } from '../env.js';
+import { env, secureCookies } from '../env.js';
 import { sha256, randomToken, safeEqual, decrypt } from './crypto.js';
 import { unauthorized } from './errors.js';
 import { getBranding } from './settings.js';
@@ -86,14 +86,14 @@ export function setSessionCookie(reply: FastifyReply, token: string, csrf: strin
   reply.setCookie(SESSION_COOKIE, token, {
     path: '/',
     httpOnly: true,
-    secure: isProd,
+    secure: secureCookies,
     sameSite: 'lax',
     expires: remember ? expiresAt : undefined,
   });
   reply.setCookie(CSRF_COOKIE, csrf, {
     path: '/',
     httpOnly: false,
-    secure: isProd,
+    secure: secureCookies,
     sameSite: 'lax',
     expires: remember ? expiresAt : undefined,
   });

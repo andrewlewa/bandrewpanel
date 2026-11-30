@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { query } from '../db.js';
 import { getBranding } from '../lib/settings.js';
 import { env } from '../env.js';
+import { getRedis } from '../lib/redis.js';
 
 export async function publicRoutes(app: FastifyInstance): Promise<void> {
   app.get('/healthz', async (_req, reply) => {
@@ -13,8 +14,21 @@ export async function publicRoutes(app: FastifyInstance): Promise<void> {
     } catch {
       db = false;
     }
-    const healthy = db;
-    return reply.code(healthy ? 200 : 503).send({ ok: healthy, data: { status: healthy ? 'healthy' : 'degraded', database: db, version: '1.0.0', node: env.NODE_ENV } });
+    let redis: boolean | null = null;
+    const cache = getRedis();
+    if (cache) {
+      try {
+        redis = (await cache.ping()) === 'PONG';
+      } catch {
+        redis = false;
+      }
+    }
+    const requiresRedis = Boolean(env.REDIS_URL);
+    const healthy = db && (!requiresRedis || redis === true);
+    return reply.code(healthy ? 200 : 503).send({
+      ok: healthy,
+      data: { status: healthy ? 'healthy' : 'degraded', database: db, redis: requiresRedis ? redis : 'not-configured', version: '1.0.0', node: env.NODE_ENV },
+    });
   });
 
   app.get('/api/v1/public/branding', async (_req, reply) => {

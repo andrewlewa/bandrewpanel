@@ -67,7 +67,7 @@ export function SettingsPage() {
             <CardBody className="space-y-4">
               <Field label="Panel name"><Input value={val('branding.panel_name')} onChange={(e) => set('branding.panel_name', e.target.value)} /></Field>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Accent colour" hint="Used for primary actions and highlights."><div className="flex gap-2"><input type="color" value={val('branding.accent') || '#4f7cff'} onChange={(e) => set('branding.accent', e.target.value)} className="h-10 w-12 rounded-lg border border-border bg-surface" /><Input value={val('branding.accent')} onChange={(e) => set('branding.accent', e.target.value)} className="font-mono" /></div></Field>
+                <Field label="Accent colour" hint="Used for primary actions and highlights."><div className="flex gap-2"><input type="color" value={val('branding.accent') || '#F97316'} onChange={(e) => set('branding.accent', e.target.value)} className="h-10 w-12 rounded-lg border border-border bg-surface" /><Input value={val('branding.accent')} onChange={(e) => set('branding.accent', e.target.value)} className="font-mono" /></div></Field>
                 <Field label="Support URL"><Input value={val('branding.support_url')} onChange={(e) => set('branding.support_url', e.target.value)} placeholder="https://support.example.com" /></Field>
               </div>
               <Field label="Footer text"><Input value={val('branding.footer_text')} onChange={(e) => set('branding.footer_text', e.target.value)} /></Field>
@@ -77,8 +77,8 @@ export function SettingsPage() {
           <Card>
             <CardHeader><CardTitle subtitle="Preview">Live theme</CardTitle></CardHeader>
             <CardBody className="space-y-3">
-              <div className="rounded-xl border border-border p-4" style={{ background: `linear-gradient(135deg, ${val('branding.accent') || '#4f7cff'}22, transparent)` }}>
-                <div className="mb-2 h-8 w-8 rounded-lg" style={{ background: val('branding.accent') || '#4f7cff' }} />
+              <div className="rounded-xl border border-border p-4">
+                <div className="mb-2 h-8 w-8 rounded-lg" style={{ background: val('branding.accent') || '#F97316' }} />
                 <p className="text-sm font-semibold">{val('branding.panel_name') || 'BPanel'}</p>
                 <p className="text-[11px] text-muted">{val('branding.footer_text') || 'Hosting control panel'}</p>
               </div>

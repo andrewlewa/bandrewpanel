@@ -105,7 +105,7 @@ export function ProfilePage() {
       <div className="grid gap-5 lg:grid-cols-[220px_1fr]">
         <Card className="h-fit p-2">
           <div className="mb-2 flex items-center gap-2.5 rounded-xl bg-surface-2/60 px-2.5 py-3">
-            <div className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-primary/30 to-accent/20 text-[12px] font-semibold text-primary">{session?.user.username.slice(0, 2).toUpperCase()}</div>
+            <div className="grid h-9 w-9 place-items-center rounded-full bg-primary-soft text-[12px] font-semibold text-primary">{session?.user.username.slice(0, 2).toUpperCase()}</div>
             <div className="min-w-0"><p className="truncate text-[12px] font-medium">{session?.user.full_name ?? session?.user.username}</p><p className="truncate text-[10px] text-muted">{session?.user.email}</p></div>
           </div>
           {tabs.map(([key, label, Icon]) => (

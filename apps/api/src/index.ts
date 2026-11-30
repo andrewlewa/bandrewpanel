@@ -6,6 +6,7 @@ import { bootstrapAdmin, ensureDefaultSettings } from './lib/bootstrap.js';
 import { startJobRunner, stopJobRunner } from './lib/jobs.js';
 import { startNodePoller, stopNodePoller } from './lib/poller.js';
 import { startBackupScheduler, stopBackupScheduler } from './lib/scheduler.js';
+import { closeRedis } from './lib/redis.js';
 
 const app = await buildApp();
 
@@ -23,6 +24,7 @@ async function shutdown(signal: string): Promise<void> {
   stopJobRunner();
   stopNodePoller();
   stopBackupScheduler();
+  await closeRedis();
   await app.close();
   await closePool();
   process.exit(0);

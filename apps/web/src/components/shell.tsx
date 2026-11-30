@@ -101,7 +101,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           </div>
         )}
         <div className="flex items-center gap-2.5 rounded-xl px-2 py-1.5">
-          <div className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-primary/25 to-accent/20 text-[11px] font-semibold text-primary">
+          <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary-soft text-[11px] font-semibold text-primary">
             {initials(session?.user.full_name ?? session?.user.username)}
           </div>
           <div className="min-w-0 flex-1">
@@ -301,7 +301,7 @@ export function Shell() {
               <p className="max-w-[140px] truncate text-[12px] font-medium">{session?.user.full_name ?? session?.user.username}</p>
               <p className="text-[10px] capitalize text-muted">{session?.user.role}</p>
             </div>
-            <div className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-primary/30 to-accent/20 text-[11px] font-semibold text-primary ring-1 ring-primary/20">
+            <div className="grid h-8 w-8 place-items-center rounded-full bg-primary-soft text-[11px] font-semibold text-primary ring-1 ring-primary/20">
               {initials(session?.user.full_name ?? session?.user.username)}
             </div>
             <Button

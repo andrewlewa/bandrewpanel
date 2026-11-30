@@ -102,7 +102,7 @@ export function AccountsPage() {
         header: 'Account',
         cell: (a) => (
           <div className="flex items-center gap-2.5">
-            <span className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-primary/15 to-accent/10 text-[10px] font-semibold uppercase text-primary">
+            <span className="grid h-8 w-8 place-items-center rounded-lg bg-primary-soft text-[10px] font-semibold uppercase text-primary">
               {a.username.slice(0, 2)}
             </span>
             <div className="min-w-0">

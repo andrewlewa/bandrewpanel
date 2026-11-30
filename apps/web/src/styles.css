@@ -2,58 +2,65 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * BPanel design system
+ * Dark neutral canvas, one orange accent. No blue/cyan/purple.
+ * Inspired by Apple's restraint: quiet surfaces, tight type, generous space.
+ */
 :root {
-  --background: #f4f6fb;
-  --foreground: #111827;
-  --surface: #ffffff;
-  --surface-2: #f8fafc;
-  --surface-3: #eef2f8;
-  --border: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --muted: #64748b;
-  --muted-soft: #94a3b8;
-  --primary: #3b6fe0;
-  --primary-hover: #2f5fc7;
-  --primary-soft: #e8effd;
-  --accent: #0ea5b7;
-  --success: #0f9f6e;
-  --success-soft: #e5f7f0;
-  --warning: #c2810a;
-  --warning-soft: #fdf3dd;
-  --danger: #dc3550;
-  --danger-soft: #fdecef;
-  --sidebar: #ffffff;
-  --sidebar-active: #eef3fe;
-  --ring: rgba(59, 111, 224, 0.35);
-  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px -12px rgba(16, 24, 40, 0.12);
-  --shadow-pop: 0 24px 48px -12px rgba(16, 24, 40, 0.24);
+  --background: #111111;
+  --foreground: #f5f5f5;
+  --surface: #1a1a1a;
+  --surface-2: #202020;
+  --surface-3: #262626;
+  --border: #303030;
+  --border-strong: #3f3f46;
+  --muted: #a1a1aa;
+  --muted-soft: #71717a;
+  --primary: #f97316;
+  --primary-hover: #fb923c;
+  --primary-soft: rgba(249, 115, 22, 0.12);
+  --primary-foreground: #111111;
+  --accent: #f97316;
+  --success: #4ade80;
+  --success-soft: rgba(74, 222, 128, 0.1);
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.1);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.1);
+  --sidebar: #141414;
+  --sidebar-active: rgba(249, 115, 22, 0.1);
+  --ring: rgba(249, 115, 22, 0.35);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+  --shadow-pop: 0 24px 64px -24px rgba(0, 0, 0, 0.85);
 }
 
-.dark {
-  --background: #080b11;
-  --foreground: #e8edf6;
-  --surface: #0f141d;
-  --surface-2: #131a25;
-  --surface-3: #19222f;
-  --border: #1f2937;
-  --border-strong: #2c3a4d;
-  --muted: #8b98ad;
-  --muted-soft: #5d6b80;
-  --primary: #6f9bff;
-  --primary-hover: #86acff;
-  --primary-soft: rgba(111, 155, 255, 0.12);
-  --accent: #4fd1e0;
-  --success: #3ddc97;
-  --success-soft: rgba(61, 220, 151, 0.12);
-  --warning: #f5c451;
-  --warning-soft: rgba(245, 196, 81, 0.12);
-  --danger: #ff7189;
-  --danger-soft: rgba(255, 113, 137, 0.12);
-  --sidebar: #0a0e15;
-  --sidebar-active: rgba(111, 155, 255, 0.1);
-  --ring: rgba(111, 155, 255, 0.4);
-  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.02) inset, 0 12px 32px -16px rgba(0, 0, 0, 0.7);
-  --shadow-pop: 0 32px 64px -16px rgba(0, 0, 0, 0.8);
+.light {
+  --background: #f5f5f7;
+  --foreground: #1d1d1f;
+  --surface: #ffffff;
+  --surface-2: #f5f5f7;
+  --surface-3: #ebebed;
+  --border: #e5e5e7;
+  --border-strong: #d4d4d8;
+  --muted: #6e6e73;
+  --muted-soft: #a1a1a6;
+  --primary: #ea580c;
+  --primary-hover: #c2410c;
+  --primary-soft: rgba(234, 88, 12, 0.09);
+  --primary-foreground: #ffffff;
+  --accent: #ea580c;
+  --success: #15803d;
+  --success-soft: rgba(21, 128, 61, 0.08);
+  --warning: #a16207;
+  --warning-soft: rgba(161, 98, 7, 0.08);
+  --danger: #b91c1c;
+  --danger-soft: rgba(185, 28, 28, 0.07);
+  --sidebar: #fbfbfd;
+  --sidebar-active: rgba(234, 88, 12, 0.08);
+  --ring: rgba(234, 88, 12, 0.3);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03);
+  --shadow-pop: 0 24px 64px -24px rgba(0, 0, 0, 0.22);
 }
 
 @theme inline {
@@ -69,6 +76,7 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-soft: var(--primary-soft);
+  --color-primary-foreground: var(--primary-foreground);
   --color-accent: var(--accent);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
@@ -76,11 +84,11 @@
   --color-warning-soft: var(--warning-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
-  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-  --radius-lg: 0.75rem;
-  --radius-xl: 1rem;
-  --radius-2xl: 1.25rem;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 0.875rem;
 }
 
 * {
@@ -93,19 +101,24 @@ body,
   height: 100%;
 }
 
+html {
+  background: var(--background);
+}
+
 body {
   margin: 0;
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 ::selection {
   background: var(--primary);
-  color: #fff;
+  color: var(--primary-foreground);
 }
 
 *:focus-visible {
@@ -128,10 +141,6 @@ body {
 }
 
 @layer utilities {
-  .glass {
-    background: color-mix(in srgb, var(--surface) 82%, transparent);
-    backdrop-filter: blur(16px);
-  }
   .card-surface {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -143,18 +152,15 @@ body {
   .tabular {
     font-variant-numeric: tabular-nums;
   }
-  .grid-lines {
-    background-image: linear-gradient(to right, color-mix(in srgb, var(--border) 60%, transparent) 1px, transparent 1px),
-      linear-gradient(to bottom, color-mix(in srgb, var(--border) 60%, transparent) 1px, transparent 1px);
-    background-size: 48px 48px;
-    mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 30%, transparent 75%);
+  .hairline {
+    border-color: color-mix(in srgb, var(--border) 78%, transparent);
   }
 }
 
 @keyframes fade-up {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -162,7 +168,7 @@ body {
   }
 }
 .animate-fade-up {
-  animation: fade-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: fade-up 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes shimmer {
@@ -180,34 +186,13 @@ body {
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--foreground) 6%, transparent), transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--foreground) 5%, transparent), transparent);
   animation: shimmer 1.6s infinite;
 }
 
-@keyframes spin-slow {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.mesh {
-  background:
-    radial-gradient(900px 500px at 10% 0%, rgba(91, 140, 255, 0.22), transparent 60%),
-    radial-gradient(700px 500px at 90% 20%, rgba(79, 209, 224, 0.14), transparent 55%),
-    radial-gradient(600px 400px at 50% 100%, rgba(124, 92, 255, 0.14), transparent 60%),
-    var(--background);
-}
-
-.login-grid {
-  background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--foreground) 12%, transparent) 1px, transparent 0);
-  background-size: 32px 32px;
-  mask-image: radial-gradient(ellipse at 50% 40%, black 10%, transparent 70%);
-}
-
-/* Native select arrow in dark mode */
 select {
   color-scheme: dark;
 }
-:root:not(.dark) select {
+.light select {
   color-scheme: light;
 }

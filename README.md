@@ -54,12 +54,29 @@ BPanel manages hosting accounts, websites, DNS, mail, databases, SSL, backups, f
 
 See [`docs/FEATURES.md`](docs/FEATURES.md) for the detailed matrix and integration boundaries.
 
-## Quick start (development)
+## Install
 
-Requirements: Node.js 22+, pnpm 12+, PostgreSQL 16+, Rust stable, and a Debian/Ubuntu host for the agent (nginx, BIND, Postfix, Dovecot, MariaDB/PostgreSQL).
+Production, single host, with HTTPS:
 
 ```bash
-git clone https://github.com/<owner>/bandrewpanel.git
+curl -fsSL https://raw.githubusercontent.com/andrewlewa/bandrewpanel/main/install.sh \
+  | sudo env BPANEL_DOMAIN=panel.example.com BPANEL_ADMIN_EMAIL=you@example.com bash
+```
+
+The installer provisions PostgreSQL, Redis, nginx, BIND, Postfix, Dovecot,
+MariaDB, PHP-FPM, the Rust agent and the control plane, then creates the first
+node and writes the admin password to `/root/.bpanel-credentials` (`0600`).
+See [`docs/INSTALL.md`](docs/INSTALL.md) for manual install, upgrades and node
+enrollment, and [`docs/PRODUCTION-READINESS.md`](docs/PRODUCTION-READINESS.md)
+for the go-live checklist.
+
+## Quick start (development)
+
+Requirements: Node.js 22+, pnpm 12+, PostgreSQL 16+, Redis 7+, Rust stable, and a
+Debian/Ubuntu host for the agent (nginx, BIND, Postfix, Dovecot, MariaDB/PostgreSQL).
+
+```bash
+git clone https://github.com/andrewlewa/bandrewpanel.git
 cd bandrewpanel
 cp .env.example .env            # set DATABASE_URL, ENCRYPTION_KEY, SESSION_SECRET
 pnpm install
@@ -75,6 +92,9 @@ Generate secrets:
 openssl rand -base64 32   # ENCRYPTION_KEY
 openssl rand -hex 32      # SESSION_SECRET
 ```
+
+Redis is optional in development. Set `REDIS_URL=redis://127.0.0.1:6379` to use
+it as the shared rate-limit store; `/healthz` reports both PostgreSQL and Redis.
 
 ### Build the agent
 
@@ -128,10 +148,22 @@ packages/shared     Shared Zod schemas and constants
 crates/agent        Rust node agent and operation modules
 db/migrations       PostgreSQL schema
 e2e                 API smoke tests
-docs                Architecture, feature matrix, operations
-infra               systemd unit and agent config examples
+docs                Install, operations, API, design and feature audit
+infra               systemd units and agent config examples
 .github/workflows   CI and release pipelines
+install.sh          One-line Debian/Ubuntu installer
 ```
+
+## Documentation
+
+- [Install and upgrade](docs/INSTALL.md)
+- [Operations runbook](docs/OPERATIONS.md)
+- [API and webhooks](docs/API.md)
+- [Design system](docs/DESIGN.md)
+- [Feature audit and open gaps](docs/FEATURE-AUDIT.md)
+- [Production readiness](docs/PRODUCTION-READINESS.md)
+- [Feature matrix](docs/FEATURES.md)
+- [Architecture](docs/ARCHITECTURE.md)
 
 ## License
 

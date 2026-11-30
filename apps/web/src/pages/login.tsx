@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Eye, EyeOff, Fingerprint, KeyRound, Layers3, Loader2, LockKeyhole, ServerCog, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Eye, EyeOff, Fingerprint, KeyRound, Loader2, LockKeyhole, ServerCog, ShieldCheck } from 'lucide-react';
 import { useAuth, TwoFactorRequired } from '../lib/auth';
 import { apiErrorDetails, apiErrorMessage } from '../lib/api';
 import { BrandMark } from '../components/brand';
-import { Button, Field, Input } from '../components/ui';
+import { Button, Field, Input, Switch } from '../components/ui';
 import { cn } from '../lib/utils';
 
 export function LoginPage() {
@@ -72,61 +72,51 @@ export function LoginPage() {
 
   return (
     <div className="min-h-screen bg-background lg:grid lg:grid-cols-[1.05fr_1fr]">
-      <div className="relative hidden overflow-hidden border-r border-white/5 bg-[#070a10] text-white lg:flex lg:flex-col">
-        <div className="absolute inset-0 mesh opacity-90" />
-        <div className="absolute inset-0 login-grid opacity-30" />
+      <div className="relative hidden overflow-hidden border-r border-border bg-[#0d0d0d] text-foreground lg:flex lg:flex-col">
         <div className="relative z-10 flex h-full flex-col p-10 xl:p-14">
           <div className="flex items-center gap-2.5">
             <BrandMark size={36} />
             <div>
               <p className="text-[17px] font-semibold tracking-[-0.03em]">BPanel</p>
-              <p className="text-[10px] uppercase tracking-[0.16em] text-white/45">Hosting control plane</p>
+              <p className="text-[10px] uppercase tracking-[0.16em] text-muted">Hosting control plane</p>
             </div>
           </div>
 
           <div className="mt-auto max-w-xl">
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] text-white/70">
-              <Sparkles className="h-3 w-3 text-[#8fb4ff]" />
-              One panel. Every node. Full control.
-            </div>
-            <h1 className="text-balance text-[42px] font-semibold leading-[1.05] tracking-[-0.04em] xl:text-[52px]">
+            <p className="mb-5 text-[11px] font-medium uppercase tracking-[0.16em] text-muted">One panel. Every node.</p>
+            <h1 className="text-balance text-[44px] font-semibold leading-[1.05] tracking-[-0.045em] xl:text-[54px]">
               Hosting control,
               <br />
-              <span className="bg-gradient-to-r from-[#9db9ff] via-[#8fd8ff] to-[#c0a8ff] bg-clip-text text-transparent">without the noise.</span>
+              <span className="text-primary">without the noise.</span>
             </h1>
-            <p className="mt-5 max-w-lg text-[15px] leading-relaxed text-white/55">
-              Manage accounts, files, domains, mail, databases and security across your fleet — from one fast, auditable control plane.
+            <p className="mt-6 max-w-md text-[15px] leading-relaxed text-muted">
+              Accounts, domains, mail, databases and security across your fleet — in one quiet, auditable workspace.
             </p>
 
-            <div className="mt-10 grid max-w-lg grid-cols-2 gap-3">
+            <div className="mt-12 max-w-md divide-y divide-border border-y border-border">
               {[
                 { icon: ServerCog, title: 'Multi-node by design', text: 'Provision across servers with signed agents.' },
                 { icon: ShieldCheck, title: 'Kernel-enforced limits', text: 'cgroups v2, quotas and per-account isolation.' },
-                { icon: Layers3, title: 'Unified services', text: 'DNS, mail, web, databases and backups.' },
-                { icon: Fingerprint, title: 'Audit everything', text: 'Hash-chained activity you can verify.' },
+                { icon: Fingerprint, title: 'Auditable by default', text: 'Every sensitive action lands in a hash-chained log.' },
               ].map((f) => (
-                <div key={f.title} className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4 backdrop-blur-sm">
-                  <f.icon className="mb-2.5 h-4 w-4 text-[#8fb4ff]" />
-                  <p className="text-[13px] font-medium text-white/90">{f.title}</p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-white/40">{f.text}</p>
+                <div key={f.title} className="flex items-start gap-3 py-4">
+                  <f.icon className="mt-0.5 h-4 w-4 shrink-0 text-muted" strokeWidth={1.8} />
+                  <div>
+                    <p className="text-[13px] font-medium text-foreground">{f.title}</p>
+                    <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{f.text}</p>
+                  </div>
                 </div>
               ))}
             </div>
 
-            <div className="mt-10 flex items-center gap-6 text-[11px] text-white/40">
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5 text-[#5ee0a0]" /> Argon2id
-              </span>
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5 text-[#5ee0a0]" /> TOTP 2FA
-              </span>
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5 text-[#5ee0a0]" /> CSRF + RBAC
-              </span>
+            <div className="mt-8 flex items-center gap-5 text-[11px] text-muted">
+              <span className="flex items-center gap-1.5"><CheckCircle2 className="h-3.5 w-3.5 text-success" /> Argon2id</span>
+              <span className="flex items-center gap-1.5"><CheckCircle2 className="h-3.5 w-3.5 text-success" /> TOTP 2FA</span>
+              <span className="flex items-center gap-1.5"><CheckCircle2 className="h-3.5 w-3.5 text-success" /> CSRF + RBAC</span>
             </div>
           </div>
 
-          <div className="mt-auto flex items-center justify-between pt-10 text-[10px] text-white/30">
+          <div className="mt-auto flex items-center justify-between pt-10 text-[10px] text-muted-soft">
             <span>© {new Date().getFullYear()} BPanel</span>
             <span>Rust agents · Node.js control plane</span>
           </div>
@@ -140,14 +130,14 @@ export function LoginPage() {
             <span className="text-[15px] font-semibold tracking-[-0.02em]">BPanel</span>
           </div>
           <div className="ml-auto text-[11px] text-muted">
-            Need help? <a className="font-medium text-primary hover:underline" href="mailto:support@bpanel.local">Contact support</a>
+            Need help? <a className="font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground" href="mailto:support@bpanel.local">Contact support</a>
           </div>
         </div>
 
         <div className="flex flex-1 items-center justify-center px-6 pb-16 pt-4">
           <div className="w-full max-w-[400px] animate-fade-up">
             <div className="mb-8">
-              <div className="mb-5 grid h-11 w-11 place-items-center rounded-2xl border border-border bg-surface shadow-sm">
+              <div className="mb-5">
                 {challenge ? <LockKeyhole className="h-5 w-5 text-primary" /> : <KeyRound className="h-5 w-5 text-primary" />}
               </div>
               <h2 className="text-[28px] font-semibold tracking-[-0.035em]">{challenge ? 'Two-factor verification' : 'Welcome back'}</h2>
@@ -247,19 +237,11 @@ export function LoginPage() {
                 </Field>
 
                 <div className="flex items-center justify-between pt-1">
-                  <label className="flex cursor-pointer items-center gap-2 text-[12px] text-muted">
-                    <input
-                      type="checkbox"
-                      checked={remember}
-                      onChange={(e) => setRemember(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-border bg-surface-2 accent-[var(--primary)]"
-                    />
-                    Keep me signed in
-                  </label>
-                  <span className="text-[12px] text-muted-soft">Contact your administrator to reset</span>
+                  <Switch checked={remember} onCheckedChange={setRemember} label="Keep me signed in" />
+                  <span className="text-[12px] text-muted">Contact your administrator to reset</span>
                 </div>
 
-                <Button type="submit" size="lg" className="mt-2 w-full" loading={submitting} disabled={!email || !password}>
+                <Button type="submit" size="lg" className="mt-2 w-full" loading={submitting} disabled={submitting}>
                   Sign in
                   <ArrowRight className="h-4 w-4" />
                 </Button>
