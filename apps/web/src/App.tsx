@@ -12,6 +12,7 @@ import { FilesPage } from './pages/files';
 import { DomainsPage } from './pages/domains';
 import { DnsPage } from './pages/dns';
 import { MailPage } from './pages/mail';
+import { WebmailPage } from './pages/webmail';
 import { DatabasesPage } from './pages/databases';
 import { SslPage } from './pages/ssl';
 import { CronPage } from './pages/cron';
@@ -63,6 +64,7 @@ export function App() {
         <Route path="/domains" element={<DomainsPage />} />
         <Route path="/dns" element={<DnsPage />} />
         <Route path="/mail" element={<MailPage />} />
+        <Route path="/webmail" element={<WebmailPage />} />
         <Route path="/databases" element={<DatabasesPage />} />
         <Route path="/ssl" element={<SslPage />} />
         <Route path="/cron" element={<CronPage />} />

@@ -297,6 +297,26 @@ pub async fn create(state: &AppState, params: Value) -> AgentResult<Value> {
     }))
 }
 
+async fn remove_php_pools(state: &AppState, username: &str) {
+    let Ok(mut versions) = tokio::fs::read_dir(&state.config.php_fpm_dir).await else {
+        return;
+    };
+    while let Ok(Some(entry)) = versions.next_entry().await {
+        let version = entry.file_name().to_string_lossy().to_string();
+        let pool = entry
+            .path()
+            .join("fpm/pool.d")
+            .join(format!("bpanel-{username}.conf"));
+        if tokio::fs::remove_file(&pool).await.is_ok() {
+            let _ = util::run(
+                "systemctl",
+                ["reload-or-restart", format!("php{version}-fpm").as_str()],
+            )
+            .await;
+        }
+    }
+}
+
 pub async fn delete(state: &AppState, params: Value) -> AgentResult<Value> {
     util::require_root()?;
     let username = util::str_param(&params, "username")?;
@@ -318,6 +338,7 @@ pub async fn delete(state: &AppState, params: Value) -> AgentResult<Value> {
         )));
     }
     let _ = util::run("systemctl", ["stop", &format!("bpanel-app-{username}*")]).await;
+    remove_php_pools(state, &username).await;
     let _ = std::fs::remove_file(state.config.state_dir.join("suspended").join(&username));
     if !remove_home && home.exists() {
         return Ok(json!({ "deleted": true, "username": username, "home_kept": home }));

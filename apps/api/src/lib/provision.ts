@@ -2,6 +2,7 @@ import { query } from '../db.js';
 import { agentCall, getAgentNode, probeNode, type HealthData } from './agent.js';
 import { decrypt, encrypt, randomPassword } from './crypto.js';
 import { agentError, badRequest, notFound } from './errors.js';
+import { withAccountLock } from './locks.js';
 
 export interface ProvisionStep {
   step: string;
@@ -46,10 +47,11 @@ function isMissingCapability(caps: Record<string, unknown>, name: string): boole
   return caps[name] === false;
 }
 
-export async function provisionAccount(accountId: string, actorId: string | null): Promise<{ steps: ProvisionStep[]; account: AccountRow }> {
+async function provisionAccountInner(accountId: string, actorId: string | null): Promise<{ steps: ProvisionStep[]; account: AccountRow }> {
   const accRes = await query<AccountRow>('SELECT * FROM accounts WHERE id = $1', [accountId]);
   const account = accRes.rows[0];
   if (!account) throw notFound('Account');
+  if (account.status === 'terminated') throw badRequest('That account has been terminated');
   const pkgRes = account.package_id ? await query<PackageRow>('SELECT * FROM packages WHERE id = $1', [account.package_id]) : null;
   const pkg = pkgRes?.rows[0];
   const steps: ProvisionStep[] = [];
@@ -89,6 +91,12 @@ export async function provisionAccount(accountId: string, actorId: string | null
   const phpVersion = account.php_version ?? pkg?.php_versions?.[0] ?? null;
   const siteReady = !isMissingCapability(caps, 'nginx');
   if (siteReady) {
+    const stillThere = await query<{ status: string }>('SELECT status FROM accounts WHERE id = $1', [accountId]);
+    if (stillThere.rows[0]?.status === 'terminated') {
+      steps.push({ step: 'web_vhost', status: 'failed', detail: 'Account was terminated while provisioning' });
+      await saveSteps(accountId, steps);
+      throw badRequest('Account was terminated during provisioning');
+    }
     try {
       await agentCall(node, 'sites.create', {
         username: account.username,
@@ -223,7 +231,11 @@ export async function unsuspendAccount(accountId: string): Promise<void> {
   await query("UPDATE accounts SET status = 'active', suspend_reason = NULL, suspended_at = NULL WHERE id = $1", [accountId]);
 }
 
-export async function terminateAccount(accountId: string, actorId: string | null): Promise<void> {
+export function provisionAccount(accountId: string, actorId: string | null): Promise<{ steps: ProvisionStep[]; account: AccountRow }> {
+  return withAccountLock(accountId, () => provisionAccountInner(accountId, actorId));
+}
+
+async function terminateAccountInner(accountId: string, actorId: string | null): Promise<void> {
   const acc = await query<AccountRow>('SELECT * FROM accounts WHERE id = $1', [accountId]);
   const account = acc.rows[0];
   if (!account) throw notFound('Account');
@@ -246,6 +258,14 @@ export async function terminateAccount(accountId: string, actorId: string | null
   await query("UPDATE accounts SET status = 'terminated', updated_at = now() WHERE id = $1", [accountId]);
   await query("UPDATE users SET status = 'suspended' WHERE id = (SELECT user_id FROM accounts WHERE id = $1)", [accountId]);
   await query("UPDATE sessions SET revoked_at = now() WHERE user_id = (SELECT user_id FROM accounts WHERE id = $1) AND revoked_at IS NULL", [accountId]);
+  await query("DELETE FROM jobs WHERE account_id = $1 AND status IN ('queued','running')", [accountId]).catch(() => undefined);
+}
+
+export async function terminateAccount(accountId: string, actorId: string | null): Promise<void> {
+  // Mark the account first so an in-flight provision stops before creating
+  // more site state. The lock then drains the current provision operation.
+  await query("UPDATE accounts SET status = 'terminated', updated_at = now() WHERE id = $1", [accountId]);
+  await withAccountLock(accountId, () => terminateAccountInner(accountId, actorId));
 }
 
 export async function applyPackage(accountId: string, packageId: string): Promise<void> {

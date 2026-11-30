@@ -22,6 +22,7 @@ import { settingsRoutes } from './settings.js';
 import { searchRoutes } from './search.js';
 import { fileRoutes } from './files.js';
 import { wordpressRoutes } from './wordpress.js';
+import { webmailRoutes } from './webmail.js';
 import { developerRoutes } from './developer.js';
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
@@ -48,5 +49,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(searchRoutes);
   await app.register(fileRoutes);
   await app.register(wordpressRoutes);
+  await app.register(webmailRoutes);
   await app.register(developerRoutes);
 }

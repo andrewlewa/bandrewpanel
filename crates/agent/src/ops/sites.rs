@@ -351,7 +351,32 @@ php_admin_flag[display_errors] = off
     )
 }
 
+async fn prune_orphan_php_pools(state: &AppState) {
+    let Ok(mut versions) = tokio::fs::read_dir(&state.config.php_fpm_dir).await else {
+        return;
+    };
+    while let Ok(Some(version)) = versions.next_entry().await {
+        let pool_dir = version.path().join("fpm/pool.d");
+        let Ok(mut pools) = tokio::fs::read_dir(&pool_dir).await else {
+            continue;
+        };
+        while let Ok(Some(pool)) = pools.next_entry().await {
+            let name = pool.file_name().to_string_lossy().to_string();
+            let Some(username) = name
+                .strip_prefix("bpanel-")
+                .and_then(|n| n.strip_suffix(".conf"))
+            else {
+                continue;
+            };
+            if util::uid_gid(username).is_err() {
+                let _ = tokio::fs::remove_file(pool.path()).await;
+            }
+        }
+    }
+}
+
 async fn ensure_php_pool(state: &AppState, meta: &SiteMeta, version: &str) -> AgentResult<()> {
+    prune_orphan_php_pools(state).await;
     let dir = format!("{}/{}/fpm/pool.d", state.config.php_fpm_dir, version);
     if !Path::new(&dir).is_dir() {
         return Err(AgentError::unsupported(format!(
@@ -359,6 +384,20 @@ async fn ensure_php_pool(state: &AppState, meta: &SiteMeta, version: &str) -> Ag
         )));
     }
     let path = PathBuf::from(&dir).join(format!("bpanel-{}.conf", meta.username));
+    // The system user must exist before PHP-FPM reads this pool; otherwise the
+    // master process fails to initialise and every site on the node is affected.
+    let (uid, _) = util::uid_gid(&meta.username).map_err(|_| {
+        AgentError::bad_request(
+            "system_user_missing",
+            format!("The system account {} does not exist", meta.username),
+        )
+    })?;
+    if uid < 1000 {
+        return Err(AgentError::bad_request(
+            "system_user_invalid",
+            "Refusing to create a PHP-FPM pool for a system account",
+        ));
+    }
     util::write_atomic(&path, pool_conf(meta, version).as_bytes(), 0o644).await?;
     let binary = format!("php-fpm{version}");
     if util::command_exists(&binary) {
@@ -374,6 +413,7 @@ async fn ensure_php_pool(state: &AppState, meta: &SiteMeta, version: &str) -> Ag
     let _ = util::run("systemctl", ["enable", unit.as_str()]).await;
     let reload = util::run("systemctl", ["reload-or-restart", unit.as_str()]).await?;
     if !reload.status.success() {
+        let _ = tokio::fs::remove_file(&path).await;
         return Err(AgentError::internal(format!(
             "Could not reload {unit}: {}",
             util::truncate(String::from_utf8_lossy(&reload.stderr).trim(), 500)
