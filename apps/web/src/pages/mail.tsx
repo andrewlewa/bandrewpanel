@@ -24,7 +24,7 @@ import { formatBytes, formatDate, relativeTime } from '../lib/utils';
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, ConfirmDialog, Field, Input, Menu, MenuItem, Modal, PageHeader, Select, Textarea } from '../components/ui';
 import { AccountPicker, useSelectedAccount } from '../components/account-picker';
 
-interface MailDomain { id: string; domain: string; account_count: number; used_mb: number; catch_all: string | null }
+interface MailDomain { id: string; domain: string; account_count: number; used_mb: number; catch_all: string | null; routing?: string; metadata?: { remote_host?: string } }
 interface Mailbox { id: string; email: string; local_part: string; domain: string; quota_mb: number; used_mb: number; status: string; created_at: string }
 interface Alias { id: string; source: string; destination: string; domain: string }
 interface Autoresponder { id: string; email: string; subject: string; body: string; enabled: boolean }
@@ -40,6 +40,7 @@ export function MailPage() {
   const [addAlias, setAddAlias] = useState(false);
   const [addAutoresponder, setAddAutoresponder] = useState(false);
   const [addFilter, setAddFilter] = useState(false);
+  const [routingTarget, setRoutingTarget] = useState<MailDomain | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<Mailbox | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ type: 'mailbox' | 'alias' | 'domain'; id: string; label: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -161,6 +162,8 @@ export function MailPage() {
                       <p className="truncate text-[12px] font-medium">{d.domain}</p>
                       <p className="text-[10px] text-muted">{d.account_count} mailboxes · {formatBytes(d.used_mb * 1024 * 1024)}</p>
                     </div>
+                    <Badge tone={d.routing === 'remote' ? 'info' : 'neutral'}>{d.routing === 'remote' ? 'Remote' : 'Local'}</Badge>
+                    <button onClick={() => setRoutingTarget(d)} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-foreground" title="Routing"><Send className="h-3 w-3" /></button>
                     <button onClick={() => setDeleteTarget({ type: 'domain', id: d.id, label: d.domain })} className="rounded p-1 text-muted hover:bg-danger-soft hover:text-danger"><Trash2 className="h-3 w-3" /></button>
                   </div>
                 ))}
@@ -301,6 +304,7 @@ export function MailPage() {
       <PasswordModal mailbox={passwordTarget} onClose={() => setPasswordTarget(null)} />
       <AutoresponderModal open={addAutoresponder} onOpenChange={setAddAutoresponder} mailboxes={mail.data?.accounts ?? []} accountId={accountId} />
       <FilterModal open={addFilter} onOpenChange={setAddFilter} mailboxes={mail.data?.accounts ?? []} accountId={accountId} />
+      <RoutingModal key={routingTarget?.id ?? 'none'} domain={routingTarget} onClose={() => setRoutingTarget(null)} onSaved={async () => { setRoutingTarget(null); await queryClient.invalidateQueries({ queryKey: ['mail', accountId] }); }} />
       <ConfirmDialog open={Boolean(deleteTarget)} onOpenChange={(v) => !v && setDeleteTarget(null)} title={`Delete ${deleteTarget?.label}?`} description={deleteTarget?.type === 'domain' ? 'Removes the mail domain, its mailboxes and Postfix maps.' : 'This cannot be undone.'} confirmLabel="Delete" loading={busy} onConfirm={remove} />
     </>
   );
@@ -451,6 +455,30 @@ function AutoresponderModal({ open, onOpenChange, mailboxes, accountId }: { open
         <Field label="Mailbox"><Select value={form.mail_account_id} onChange={(e) => setForm({ ...form, mail_account_id: e.target.value })}>{mailboxes.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}</Select></Field>
         <Field label="Subject"><Input value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} /></Field>
         <Field label="Message"><Textarea rows={6} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} /></Field>
+      </div>
+    </Modal>
+  );
+}
+
+function RoutingModal({ domain, onClose, onSaved }: { domain: MailDomain | null; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [routing, setRouting] = useState<'local' | 'remote'>((domain?.routing as 'local' | 'remote') ?? 'local');
+  const [host, setHost] = useState(domain?.metadata?.remote_host ?? '');
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (!domain) return;
+    setBusy(true);
+    try {
+      const res = await api<{ sync: { synced: boolean; error?: string } }>(`/mail/domains/${domain.id}`, { method: 'PATCH', json: { routing, remote_host: routing === 'remote' ? host : undefined } });
+      if (res.sync?.synced === false) throw new Error(res.sync.error ?? 'Mail sync failed');
+      toast.success('Mail routing updated');
+      await onSaved();
+    } catch (err) { toast.error(apiErrorMessage(err)); } finally { setBusy(false); }
+  };
+  return (
+    <Modal open={Boolean(domain)} onOpenChange={(v) => !v && onClose()} title={`Mail routing — ${domain?.domain ?? ''}`} description="Local delivers to this node. Remote relays all mail for the domain to another mail server." footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={() => void submit()} disabled={routing === 'remote' && !host}>Save routing</Button></>}>
+      <div className="space-y-4">
+        <Field label="Routing"><Select value={routing} onChange={(e) => setRouting(e.target.value as 'local' | 'remote')}><option value="local">Local mailboxes (Postfix + Dovecot)</option><option value="remote">Relay to a remote mail server</option></Select></Field>
+        {routing === 'remote' && <Field label="Remote MX / host" hint="Postfix relays with SMTP to this host on port 25."><Input value={host} onChange={(e) => setHost(e.target.value)} placeholder="mail.provider.com" className="font-mono" /></Field>}
       </div>
     </Modal>
   );

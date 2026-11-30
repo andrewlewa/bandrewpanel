@@ -121,6 +121,7 @@ pub async fn dispatch(state: &AppState, op: &str, params: Value) -> AgentResult<
         "backup.restore" => backups::restore(state, params).await,
         "backup.list" => backups::list(state, params).await,
         "backup.delete" => backups::delete(state, params).await,
+        "backup.remote.put" => backups::remote_put(state, params).await,
 
         // mail
         "mail.domain.sync" => mail::domain_sync(state, params).await,

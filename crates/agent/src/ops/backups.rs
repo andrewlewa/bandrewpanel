@@ -193,3 +193,141 @@ pub async fn download_path(
     }
     Ok(path)
 }
+
+pub async fn remote_put(state: &AppState, params: Value) -> AgentResult<Value> {
+    util::require_root()?;
+    if !util::command_exists("rclone") {
+        return Err(AgentError::unsupported(
+            "rclone is not installed on this node",
+        ));
+    }
+    let source = util::str_param(&params, "source")?;
+    let source_path = PathBuf::from(&source);
+    if !source_path.exists() || !source_path.starts_with(&state.config.backup_dir) {
+        return Err(AgentError::bad_request(
+            "invalid_source",
+            "Backup file must exist inside the backup directory",
+        ));
+    }
+    let file_name = source_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| AgentError::bad_request("invalid_source", "Backup file name is invalid"))?;
+    let kind = util::str_param(&params, "kind")?;
+    let mut lines: Vec<String> = vec!["[dest]".into()];
+    let mut remote_path = String::new();
+    let mut push = |key: &str, value: &str| -> AgentResult<()> {
+        if value.chars().any(|c| c == '\n' || c == '\r') {
+            return Err(AgentError::bad_request(
+                "invalid_config",
+                "Destination configuration contains invalid characters",
+            ));
+        }
+        lines.push(format!("{key} = {value}"));
+        Ok(())
+    };
+    match kind.as_str() {
+        "s3" => {
+            push("type", "s3")?;
+            push(
+                "provider",
+                params
+                    .get("provider")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Other"),
+            )?;
+            push("access_key_id", &util::str_param(&params, "access_key")?)?;
+            push(
+                "secret_access_key",
+                &util::str_param(&params, "secret_key")?,
+            )?;
+            if let Some(endpoint) = params.get("endpoint").and_then(|v| v.as_str()) {
+                push("endpoint", endpoint)?;
+            }
+            let bucket = util::str_param(&params, "bucket")?;
+            let prefix = params
+                .get("prefix")
+                .and_then(|v| v.as_str())
+                .unwrap_or("bpanel");
+            if !prefix
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c))
+                || prefix.contains("..")
+            {
+                return Err(AgentError::bad_request(
+                    "invalid_prefix",
+                    "Destination prefix is invalid",
+                ));
+            }
+            remote_path = format!("dest:{}/{}/{}", bucket, prefix.trim_matches('/'), file_name);
+        }
+        "sftp" | "ftp" => {
+            push("type", if kind == "sftp" { "sftp" } else { "ftp" })?;
+            push("host", &util::str_param(&params, "host")?)?;
+            push("user", &util::str_param(&params, "user")?)?;
+            push("pass", &util::str_param(&params, "password")?)?;
+            let path = params
+                .get("path")
+                .and_then(|v| v.as_str())
+                .unwrap_or("bpanel");
+            if !path
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c))
+                || path.contains("..")
+            {
+                return Err(AgentError::bad_request(
+                    "invalid_path",
+                    "Destination path is invalid",
+                ));
+            }
+            remote_path = format!("dest:{}/{}", path.trim_matches('/'), file_name);
+        }
+        "webdav" => {
+            push("type", "webdav")?;
+            push("url", &util::str_param(&params, "url")?)?;
+            push("vendor", "other")?;
+            push("user", &util::str_param(&params, "user")?)?;
+            push("pass", &util::str_param(&params, "password")?)?;
+            let path = params
+                .get("path")
+                .and_then(|v| v.as_str())
+                .unwrap_or("bpanel");
+            remote_path = format!("dest:{}/{}", path.trim_matches('/'), file_name);
+        }
+        _ => {
+            return Err(AgentError::bad_request(
+                "invalid_kind",
+                "Backup destination must be s3, sftp, ftp or webdav",
+            ))
+        }
+    }
+    let config_text = lines.join("\n") + "\n";
+    let config_path = PathBuf::from(format!(
+        "/root/.config/rclone-bpanel-{}.conf",
+        uuid::Uuid::new_v4()
+    ));
+    util::write_atomic(&config_path, config_text.as_bytes(), 0o600).await?;
+    let result = util::run(
+        "rclone",
+        [
+            "copyto",
+            source.as_str(),
+            remote_path.as_str(),
+            "--config",
+            config_path.to_string_lossy().as_ref(),
+            "--no-traverse",
+        ],
+    )
+    .await;
+    let _ = tokio::fs::remove_file(&config_path).await;
+    let out = result?;
+    if !out.status.success() {
+        return Err(AgentError::internal(format!(
+            "rclone failed: {}",
+            util::truncate(String::from_utf8_lossy(&out.stderr).trim(), 900)
+        )));
+    }
+    Ok(
+        json!({ "uploaded": true, "destination": remote_path, "bytes": std::fs::metadata(&source).map(|m| m.len()).unwrap_or(0) }),
+    )
+}

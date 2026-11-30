@@ -26,7 +26,7 @@ BPanel deliberately avoids copying third-party product names. Optional ecosystem
 | Websites | error pages, MIME types, handlers, directory index | Yes | nginx include per domain |
 | Websites | hotlink protection, leech protection | Yes | nginx referer/connection rules |
 | Email | create/delete/suspend mailbox, password, quota, webmail access | Yes | Dovecot/Postfix; webmail link can point at a webmail app |
-| Email | forwarders, autoresponders, default address, routing | Yes | Postfix virtual aliases + Dovecot Sieve vacation |
+| Email | forwarders, autoresponders, default address, routing | Yes | Postfix virtual aliases, per-domain local/remote relay, Dovecot Sieve vacation |
 | Email | filters, global filters, spam filters | Node/Integration | Sieve filters yes; SpamAssassin/Rspamd must be installed |
 | Email | SPF/DKIM/DMARC, deliverability, encryption, archiving, importers | Partial | SPF/DKIM/DMARC yes; PGP/archiving/importers planned |
 | Email | mailing lists, calendars/contacts, CalDAV/CardDAV | Planned | integration boundary |
@@ -59,7 +59,7 @@ BPanel deliberately avoids copying third-party product names. Optional ecosystem
 | Mail server | Postfix/Dovecot config, queue, SPF/DKIM/DMARC, rate limits | Node/Partial | queue/config managed; per-domain rate limiting planned |
 | Web server | nginx vhosts, PHP-FPM, modules, logs, optimization | Yes/Node | PHP versions and pools; module UI planned |
 | Database server | PostgreSQL/MariaDB config, users, remote, repair/optimize | Node | DB-level operations; server config file editor planned |
-| Backup | schedules, retention, destinations, full/server backup, verify | Partial | local schedules/retention; S3/SFTP destinations planned |
+| Backup | schedules, retention, destinations, full/server backup, verify | Yes/Integration | local schedules/retention; S3, SFTP, FTP and WebDAV uploads through rclone |
 | Security | brute-force protection, firewall, ModSecurity, SSH policy, password policy, advisor | Partial | login throttling, nftables, SSH keys, policy settings; WAF rules table |
 | Server config | hostname, nameservers, resolver, time, services, log rotation | Partial | hostname/time/services; resolver UI planned |
 | Software | APT package search/install/remove, OS updates, PHP install | Yes | agent package operations |

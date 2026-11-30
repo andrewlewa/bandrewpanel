@@ -30,6 +30,10 @@ struct DomainState {
     domain: String,
     #[serde(default)]
     catch_all: Option<String>,
+    #[serde(default)]
+    routing: String,
+    #[serde(default)]
+    remote_host: Option<String>,
     accounts: Vec<MailAccountState>,
     aliases: Vec<AliasState>,
     updated_at: String,
@@ -108,6 +112,7 @@ async fn write_global_config() -> AgentResult<(usize, usize)> {
     let mut mailboxes: Vec<String> = Vec::new();
     let mut aliases: Vec<String> = Vec::new();
     let mut users: Vec<String> = Vec::new();
+    let mut transports: Vec<String> = Vec::new();
 
     if let Ok(mut rd) = tokio::fs::read_dir(MAIL_STATE).await {
         while let Ok(Some(entry)) = rd.next_entry().await {
@@ -150,6 +155,11 @@ async fn write_global_config() -> AgentResult<(usize, usize)> {
             if let Some(catch) = &state.catch_all {
                 aliases.push(format!("@{} {}", state.domain, catch));
             }
+            if state.routing == "remote" {
+                if let Some(host) = state.remote_host.as_deref().filter(|h| !h.is_empty()) {
+                    transports.push(format!("{} smtp:[{}]:25", state.domain, host));
+                }
+            }
         }
     }
     tokio::fs::create_dir_all(POSTFIX_DIR).await?;
@@ -173,6 +183,12 @@ async fn write_global_config() -> AgentResult<(usize, usize)> {
     )
     .await?;
     util::write_atomic(
+        &PathBuf::from(POSTFIX_DIR).join("transports"),
+        (transports.join("\n") + "\n").as_bytes(),
+        0o644,
+    )
+    .await?;
+    util::write_atomic(
         &PathBuf::from(DOVECOT_DIR).join("users"),
         (users.join("\n") + "\n").as_bytes(),
         0o640,
@@ -181,7 +197,7 @@ async fn write_global_config() -> AgentResult<(usize, usize)> {
     let users_path = PathBuf::from(DOVECOT_DIR).join("users");
     let _ = util::set_owner(&users_path, 0, util::group_gid("dovecot").unwrap_or(0));
 
-    for file in ["domains", "mailboxes", "aliases"] {
+    for file in ["domains", "mailboxes", "aliases", "transports"] {
         let path = format!("{POSTFIX_DIR}/{file}");
         let out = util::run("postmap", [path.as_str()]).await?;
         if !out.status.success() {
@@ -202,6 +218,7 @@ async fn write_global_config() -> AgentResult<(usize, usize)> {
             format!("hash:{POSTFIX_DIR}/mailboxes"),
         ),
         ("virtual_alias_maps", format!("hash:{POSTFIX_DIR}/aliases")),
+        ("transport_maps", format!("hash:{POSTFIX_DIR}/transports")),
         ("virtual_mailbox_base", "/var/vmail".to_string()),
         ("virtual_uid_maps", format!("static:{VMAIL_UID}")),
         ("virtual_gid_maps", format!("static:{VMAIL_UID}")),
@@ -392,9 +409,47 @@ pub async fn domain_sync(state: &AppState, params: Value) -> AgentResult<Value> 
         .and_then(|v| v.as_str())
         .map(|s| s.trim().to_ascii_lowercase())
         .filter(|s| !s.is_empty());
+    let routing = match params
+        .get("routing")
+        .and_then(|v| v.as_str())
+        .unwrap_or("local")
+    {
+        "local" => "local".to_string(),
+        "remote" => "remote".to_string(),
+        _ => {
+            return Err(AgentError::bad_request(
+                "invalid_routing",
+                "Routing must be local or remote",
+            ))
+        }
+    };
+    let remote_host = if routing == "remote" {
+        let host = params
+            .get("remote_host")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if host.is_empty()
+            || host.len() > 253
+            || !host
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c))
+        {
+            return Err(AgentError::bad_request(
+                "invalid_remote_host",
+                "A valid remote mail host is required",
+            ));
+        }
+        Some(host)
+    } else {
+        None
+    };
     let state_doc = DomainState {
         domain: domain.clone(),
         catch_all,
+        routing,
+        remote_host,
         accounts,
         aliases,
         updated_at: util::iso_now(),

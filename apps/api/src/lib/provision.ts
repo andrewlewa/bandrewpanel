@@ -169,8 +169,8 @@ export async function syncZone(zoneId: string): Promise<void> {
 }
 
 export async function syncMailDomain(mailDomainId: string): Promise<void> {
-  const md = await query<{ id: string; domain: string; catch_all: string | null; node_id: string }>(
-    `SELECT m.id, m.domain, m.catch_all, a.node_id FROM mail_domains m JOIN accounts a ON a.id = m.account_id WHERE m.id = $1`,
+  const md = await query<{ id: string; domain: string; catch_all: string | null; node_id: string; routing: string; metadata: Record<string, unknown> }>(
+    `SELECT m.id, m.domain, m.catch_all, m.routing, m.metadata, a.node_id FROM mail_domains m JOIN accounts a ON a.id = m.account_id WHERE m.id = $1`,
     [mailDomainId],
   );
   const row = md.rows[0];
@@ -184,6 +184,8 @@ export async function syncMailDomain(mailDomainId: string): Promise<void> {
   await agentCall(node, 'mail.domain.sync', {
     domain: row.domain,
     catch_all: row.catch_all,
+    routing: row.routing,
+    remote_host: typeof row.metadata?.remote_host === 'string' ? row.metadata.remote_host : undefined,
     accounts: accounts.rows.filter((x) => x.status === 'active').map((x) => ({ email: x.email, password: decrypt(x.password_enc), quota_mb: x.quota_mb })),
     aliases: aliases.rows,
   }, { timeoutMs: 90_000 });

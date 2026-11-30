@@ -10,9 +10,9 @@ import { decrypt, encrypt } from '../lib/crypto.js';
 import { agentCall, getAgentNode } from '../lib/agent.js';
 import { syncMailDomain } from '../lib/provision.js';
 
-async function mailDomainAccess(req: Parameters<typeof resolveAccount>[0], id: string): Promise<{ id: string; account_id: string; domain: string; node_id: string; username: string; home_dir: string }> {
-  const res = await query<{ id: string; account_id: string; domain: string; node_id: string; username: string; home_dir: string }>(
-    `SELECT m.id, m.account_id, m.domain, a.node_id, a.username, a.home_dir
+async function mailDomainAccess(req: Parameters<typeof resolveAccount>[0], id: string): Promise<{ id: string; account_id: string; domain: string; node_id: string; username: string; home_dir: string; catch_all: string | null }> {
+  const res = await query<{ id: string; account_id: string; domain: string; node_id: string; username: string; home_dir: string; catch_all: string | null }>(
+    `SELECT m.id, m.account_id, m.domain, m.catch_all, a.node_id, a.username, a.home_dir
      FROM mail_domains m JOIN accounts a ON a.id = m.account_id WHERE m.id = $1`,
     [id],
   );
@@ -115,6 +115,26 @@ export async function mailRoutes(app: FastifyInstance): Promise<void> {
     const sync = await syncSafe(res.rows[0]!.id);
     await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'mail.domain_create', targetType: 'mail_domain', targetId: String(res.rows[0]?.id), accountId: account.id, metadata: { domain: body.domain } });
     return reply.code(201).send({ ok: true, data: { id: res.rows[0]?.id, sync } });
+  });
+
+  app.patch<{ Params: { id: string }; Body: { routing?: 'local' | 'remote'; remote_host?: string; catch_all?: string | null } }>('/api/v1/mail/domains/:id', async (req, reply) => {
+    const actor = requireRole(req, 'admin', 'reseller', 'client');
+    const domain = await mailDomainAccess(req, req.params.id);
+    const body = z.object({
+      routing: z.enum(['local', 'remote']).optional(),
+      remote_host: z.string().trim().max(253).optional(),
+      catch_all: z.string().trim().max(300).nullable().optional(),
+    }).parse(req.body ?? {});
+    if (body.routing === 'remote' && !body.remote_host) throw badRequest('A remote mail host is required');
+    await query(
+      `UPDATE mail_domains SET routing = COALESCE($2, routing), catch_all = $3,
+         metadata = CASE WHEN $4::text IS NULL THEN metadata ELSE metadata || jsonb_build_object('remote_host', $4::text) END
+       WHERE id = $1`,
+      [domain.id, body.routing ?? null, body.catch_all === undefined ? domain.catch_all : body.catch_all, body.remote_host ?? null],
+    );
+    const sync = await syncSafe(domain.id);
+    await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'mail.domain_update', targetType: 'mail_domain', targetId: domain.id, accountId: domain.account_id, metadata: body });
+    return reply.send({ ok: true, data: { updated: true, sync } });
   });
 
   app.delete<{ Params: { id: string } }>('/api/v1/mail/domains/:id', async (req, reply) => {
