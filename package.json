@@ -8,8 +8,10 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "dev": "concurrently -n api,web -c cyan,magenta \"pnpm --filter @bpanel/api dev\" \"pnpm --filter @bpanel/web dev\"",
-    "build": "pnpm --filter @bpanel/web build && pnpm --filter @bpanel/api build",
-    "typecheck": "pnpm -r typecheck",
+    "postinstall": "pnpm --filter @bpanel/shared build",
+    "build:shared": "pnpm --filter @bpanel/shared build",
+    "build": "pnpm build:shared && pnpm --filter @bpanel/web build && pnpm --filter @bpanel/api build",
+    "typecheck": "pnpm build:shared && pnpm -r typecheck",
     "test": "pnpm --filter @bpanel/api test",
     "e2e": "node e2e/smoke.mjs",
     "db:migrate": "pnpm --filter @bpanel/api db:migrate",
