@@ -548,7 +548,7 @@ fn sieve_condition(rule: &SieveRule) -> AgentResult<String> {
         }
     };
     let base = match field.as_str() {
-        "subject" | "from" | "to" | "cc" | "reply-to" | "list-id" => {
+        "subject" | "from" | "to" | "cc" | "reply-to" | "list-id" | "x-spam-flag" => {
             if matches!(field.as_str(), "from" | "to" | "cc") {
                 format!("address :{test} \"{field}\" \"{value}\"")
             } else {

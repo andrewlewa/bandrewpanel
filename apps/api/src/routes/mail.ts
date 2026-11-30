@@ -33,8 +33,8 @@ async function syncSafe(id: string): Promise<{ synced: boolean; error?: string }
 
 async function sieveSafe(mailAccountId: string): Promise<{ synced: boolean; error?: string }> {
   try {
-    const rec = await query<{ id: string; email: string; domain: string; node_id: string }>(
-      `SELECT a.id, a.email, m.domain, acc.node_id FROM mail_accounts a
+    const rec = await query<{ id: string; email: string; domain: string; node_id: string; spam_enabled: boolean }>(
+      `SELECT a.id, a.email, m.domain, m.spam_enabled, acc.node_id FROM mail_accounts a
        JOIN mail_domains m ON m.id = a.mail_domain_id JOIN accounts acc ON acc.id = m.account_id
        WHERE a.id = $1`,
       [mailAccountId],
@@ -57,7 +57,10 @@ async function sieveSafe(mailAccountId: string): Promise<{ synced: boolean; erro
       domain: mailbox.domain,
       email: mailbox.email,
       autoresponder: ar.rows[0] ? { subject: ar.rows[0].subject, body: ar.rows[0].body } : null,
-      filters: filters.rows.map((f) => ({ name: f.name, rules: f.rules, action: f.action, action_value: f.action_value, enabled: f.enabled })),
+      filters: [
+        ...(mailbox.spam_enabled ? [{ name: 'Spam', rules: [{ field: 'x-spam-flag', op: 'is', value: 'YES' }], action: 'move', action_value: 'Junk', enabled: true }] : []),
+        ...filters.rows.map((f) => ({ name: f.name, rules: f.rules, action: f.action, action_value: f.action_value, enabled: f.enabled })),
+      ],
     }, { timeoutMs: 30_000 });
     return { synced: true };
   } catch (err) {
@@ -102,7 +105,11 @@ export async function mailRoutes(app: FastifyInstance): Promise<void> {
       `SELECT f.*, a.email FROM mail_filters f JOIN mail_accounts a ON a.id = f.mail_account_id JOIN mail_domains m ON m.id = a.mail_domain_id WHERE m.account_id = $1 ORDER BY f.created_at`,
       [account.id],
     );
-    return reply.send({ ok: true, data: { domains: domains.rows, accounts: accounts.rows, aliases: aliases.rows, autoresponders: autoresponders.rows, filters: filters.rows } });
+    const lists = await query(
+      `SELECT l.id, l.name, l.address, l.members, l.enabled, l.created_at, m.domain FROM mailing_lists l JOIN mail_domains m ON m.id = l.mail_domain_id WHERE l.account_id = $1 ORDER BY l.created_at`,
+      [account.id],
+    );
+    return reply.send({ ok: true, data: { domains: domains.rows, accounts: accounts.rows, aliases: aliases.rows, autoresponders: autoresponders.rows, filters: filters.rows, lists: lists.rows } });
   });
 
   app.post<{ Body: { account_id?: string; domain: string } }>('/api/v1/mail/domains', async (req, reply) => {
@@ -117,22 +124,27 @@ export async function mailRoutes(app: FastifyInstance): Promise<void> {
     return reply.code(201).send({ ok: true, data: { id: res.rows[0]?.id, sync } });
   });
 
-  app.patch<{ Params: { id: string }; Body: { routing?: 'local' | 'remote'; remote_host?: string; catch_all?: string | null } }>('/api/v1/mail/domains/:id', async (req, reply) => {
+  app.patch<{ Params: { id: string }; Body: { routing?: 'local' | 'remote'; remote_host?: string; catch_all?: string | null; spam_enabled?: boolean } }>('/api/v1/mail/domains/:id', async (req, reply) => {
     const actor = requireRole(req, 'admin', 'reseller', 'client');
     const domain = await mailDomainAccess(req, req.params.id);
     const body = z.object({
       routing: z.enum(['local', 'remote']).optional(),
       remote_host: z.string().trim().max(253).optional(),
       catch_all: z.string().trim().max(300).nullable().optional(),
+      spam_enabled: z.boolean().optional(),
     }).parse(req.body ?? {});
     if (body.routing === 'remote' && !body.remote_host) throw badRequest('A remote mail host is required');
     await query(
-      `UPDATE mail_domains SET routing = COALESCE($2, routing), catch_all = $3,
+      `UPDATE mail_domains SET routing = COALESCE($2, routing), catch_all = $3, spam_enabled = COALESCE($5, spam_enabled),
          metadata = CASE WHEN $4::text IS NULL THEN metadata ELSE metadata || jsonb_build_object('remote_host', $4::text) END
        WHERE id = $1`,
-      [domain.id, body.routing ?? null, body.catch_all === undefined ? domain.catch_all : body.catch_all, body.remote_host ?? null],
+      [domain.id, body.routing ?? null, body.catch_all === undefined ? domain.catch_all : body.catch_all, body.remote_host ?? null, body.spam_enabled ?? null],
     );
     const sync = await syncSafe(domain.id);
+    if (body.spam_enabled !== undefined) {
+      const boxes = await query<{ id: string }>('SELECT id FROM mail_accounts WHERE mail_domain_id = $1', [domain.id]);
+      for (const box of boxes.rows) await sieveSafe(box.id);
+    }
     await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'mail.domain_update', targetType: 'mail_domain', targetId: domain.id, accountId: domain.account_id, metadata: body });
     return reply.send({ ok: true, data: { updated: true, sync } });
   });
@@ -334,6 +346,66 @@ export async function mailRoutes(app: FastifyInstance): Promise<void> {
     }
     await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'mail.filter_delete', targetType: 'mail_filter', targetId: filter.id, accountId: filter.account_id });
     return reply.send({ ok: true, data: { deleted: true, applied } });
+  });
+
+  app.get<{ Querystring: { mail_domain_id: string } }>('/api/v1/mail/lists', async (req, reply) => {
+    const domain = await mailDomainAccess(req, req.query.mail_domain_id);
+    const rows = await query('SELECT id, name, address, members, enabled, created_at FROM mailing_lists WHERE mail_domain_id = $1 ORDER BY created_at', [domain.id]);
+    return reply.send({ ok: true, data: { items: rows.rows } });
+  });
+
+  app.post<{ Body: { mail_domain_id: string; name: string; address: string; members: string[] } }>('/api/v1/mail/lists', async (req, reply) => {
+    const actor = requireRole(req, 'admin', 'reseller', 'client');
+    const body = z.object({
+      mail_domain_id: z.string().uuid(),
+      name: z.string().trim().min(1).max(100),
+      address: z.string().trim().email().max(254),
+      members: z.array(z.string().trim().email().max(254)).min(1).max(100),
+    }).parse(req.body);
+    const domain = await mailDomainAccess(req, body.mail_domain_id);
+    if (!body.address.toLowerCase().endsWith(`@${domain.domain}`)) throw badRequest('List address must belong to this mail domain');
+    const existing = await query('SELECT 1 FROM mailing_lists WHERE mail_domain_id = $1 AND address = $2', [domain.id, body.address]);
+    if (existing.rowCount) throw conflict('That mailing list already exists');
+    const members = [...new Set(body.members.map((m) => m.toLowerCase()))];
+    const res = await query<{ id: string }>(
+      'INSERT INTO mailing_lists (account_id, mail_domain_id, name, address, members) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+      [domain.account_id, domain.id, body.name, body.address.toLowerCase(), members],
+    );
+    const sync = await syncSafe(domain.id);
+    await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'mail.list_create', targetType: 'mailing_list', targetId: res.rows[0]!.id, accountId: domain.account_id, metadata: { address: body.address, members: members.length } });
+    return reply.code(201).send({ ok: true, data: { id: res.rows[0]!.id, sync } });
+  });
+
+  app.patch<{ Params: { id: string }; Body: { name?: string; members?: string[]; enabled?: boolean } }>('/api/v1/mail/lists/:id', async (req, reply) => {
+    const actor = requireRole(req, 'admin', 'reseller', 'client');
+    const rec = await query<{ id: string; mail_domain_id: string; account_id: string }>('SELECT id, mail_domain_id, account_id FROM mailing_lists WHERE id = $1', [req.params.id]);
+    const list = rec.rows[0];
+    if (!list) throw notFound('Mailing list');
+    await resolveAccount(req, list.account_id);
+    const body = z.object({
+      name: z.string().trim().min(1).max(100).optional(),
+      members: z.array(z.string().trim().email().max(254)).min(1).max(100).optional(),
+      enabled: z.boolean().optional(),
+    }).parse(req.body ?? {});
+    await query(
+      'UPDATE mailing_lists SET name = COALESCE($2,name), members = COALESCE($3,members), enabled = COALESCE($4,enabled) WHERE id = $1',
+      [list.id, body.name ?? null, body.members ? [...new Set(body.members.map((m) => m.toLowerCase()))] : null, body.enabled ?? null],
+    );
+    const sync = await syncSafe(list.mail_domain_id);
+    await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'mail.list_update', targetType: 'mailing_list', targetId: list.id, accountId: list.account_id });
+    return reply.send({ ok: true, data: { updated: true, sync } });
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/v1/mail/lists/:id', async (req, reply) => {
+    const actor = requireRole(req, 'admin', 'reseller', 'client');
+    const rec = await query<{ id: string; mail_domain_id: string; account_id: string }>('SELECT id, mail_domain_id, account_id FROM mailing_lists WHERE id = $1', [req.params.id]);
+    const list = rec.rows[0];
+    if (!list) throw notFound('Mailing list');
+    await resolveAccount(req, list.account_id);
+    await query('DELETE FROM mailing_lists WHERE id = $1', [list.id]);
+    const sync = await syncSafe(list.mail_domain_id);
+    await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'mail.list_delete', targetType: 'mailing_list', targetId: list.id, accountId: list.account_id });
+    return reply.send({ ok: true, data: { deleted: true, sync } });
   });
 
   app.get<{ Querystring: { node_id?: string; account_id?: string } }>('/api/v1/mail/queue', async (req, reply) => {

@@ -24,22 +24,24 @@ import { formatBytes, formatDate, relativeTime } from '../lib/utils';
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, ConfirmDialog, Field, Input, Menu, MenuItem, Modal, PageHeader, Select, Textarea } from '../components/ui';
 import { AccountPicker, useSelectedAccount } from '../components/account-picker';
 
-interface MailDomain { id: string; domain: string; account_count: number; used_mb: number; catch_all: string | null; routing?: string; metadata?: { remote_host?: string } }
+interface MailDomain { id: string; domain: string; account_count: number; used_mb: number; catch_all: string | null; routing?: string; spam_enabled?: boolean; metadata?: { remote_host?: string } }
 interface Mailbox { id: string; email: string; local_part: string; domain: string; quota_mb: number; used_mb: number; status: string; created_at: string }
 interface Alias { id: string; source: string; destination: string; domain: string }
 interface Autoresponder { id: string; email: string; subject: string; body: string; enabled: boolean }
 interface MailFilter { id: string; email: string; name: string; rules: Array<{ field: string; op: string; value: string }>; action: string; action_value: string | null; enabled: boolean }
+interface MailingList { id: string; name: string; address: string; members: string[]; enabled: boolean; domain: string }
 
 export function MailPage() {
   const { session } = useAuth();
   const { accountId, selected } = useSelectedAccount();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<'mailboxes' | 'forwarders' | 'autoresponders' | 'filters' | 'deliverability' | 'queue'>('mailboxes');
+  const [tab, setTab] = useState<'mailboxes' | 'forwarders' | 'autoresponders' | 'filters' | 'lists' | 'deliverability' | 'queue'>('mailboxes');
   const [addMailbox, setAddMailbox] = useState(false);
   const [addDomain, setAddDomain] = useState(false);
   const [addAlias, setAddAlias] = useState(false);
   const [addAutoresponder, setAddAutoresponder] = useState(false);
   const [addFilter, setAddFilter] = useState(false);
+  const [addList, setAddList] = useState(false);
   const [routingTarget, setRoutingTarget] = useState<MailDomain | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<Mailbox | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ type: 'mailbox' | 'alias' | 'domain'; id: string; label: string } | null>(null);
@@ -48,7 +50,7 @@ export function MailPage() {
 
   const mail = useQuery({
     queryKey: ['mail', accountId],
-    queryFn: () => api<{ domains: MailDomain[]; accounts: Mailbox[]; aliases: Alias[]; autoresponders: Autoresponder[]; filters: MailFilter[] }>('/mail', { query: { account_id: accountId } }),
+    queryFn: () => api<{ domains: MailDomain[]; accounts: Mailbox[]; aliases: Alias[]; autoresponders: Autoresponder[]; filters: MailFilter[]; lists: MailingList[] }>('/mail', { query: { account_id: accountId } }),
     enabled: Boolean(accountId),
   });
 
@@ -102,6 +104,7 @@ export function MailPage() {
     ['forwarders', `Forwarders (${mail.data?.aliases.length ?? 0})`],
     ['autoresponders', `Autoresponders (${mail.data?.autoresponders.length ?? 0})`],
     ['filters', `Filters (${mail.data?.filters.length ?? 0})`],
+    ['lists', `Lists (${mail.data?.lists.length ?? 0})`],
     ['deliverability', 'Deliverability'],
     ...(session?.user.role === 'admin' ? [['queue', 'Mail queue']] : []),
   ] as Array<[typeof tab, string]>;
@@ -239,6 +242,27 @@ export function MailPage() {
         </Card>
       )}
 
+      {tab === 'lists' && (
+        <Card>
+          <CardHeader action={<Button size="sm" variant="secondary" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => setAddList(true)}>New mailing list</Button>}>
+            <CardTitle subtitle="Delivered through Postfix virtual aliases to every member">Mailing lists</CardTitle>
+          </CardHeader>
+          <div className="divide-y divide-border">
+            {mail.data?.lists.map((l) => (
+              <div key={l.id} className="flex items-center gap-3 px-5 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-medium">{l.name} <span className="ml-1 font-mono text-[11px] text-muted">{l.address}</span></p>
+                  <p className="truncate text-[11px] text-muted">{l.members.length} members · {l.members.join(', ')}</p>
+                </div>
+                <Badge tone={l.enabled ? 'success' : 'neutral'}>{l.enabled ? 'Active' : 'Off'}</Badge>
+                <Button variant="ghost" size="icon-sm" onClick={async () => { try { await api(`/mail/lists/${l.id}`, { method: 'DELETE' }); toast.success('List removed'); await queryClient.invalidateQueries({ queryKey: ['mail', accountId] }); } catch (err) { toast.error(apiErrorMessage(err)); } }}><Trash2 className="h-3.5 w-3.5" /></Button>
+              </div>
+            ))}
+            {!mail.data?.lists.length && <div className="px-5 py-12 text-center"><Users className="mx-auto mb-2 h-6 w-6 opacity-40" /><p className="text-sm text-muted">No mailing lists.</p></div>}
+          </div>
+        </Card>
+      )}
+
       {tab === 'deliverability' && (
         <div className="grid gap-4 lg:grid-cols-2">
           <Card>
@@ -304,6 +328,7 @@ export function MailPage() {
       <PasswordModal mailbox={passwordTarget} onClose={() => setPasswordTarget(null)} />
       <AutoresponderModal open={addAutoresponder} onOpenChange={setAddAutoresponder} mailboxes={mail.data?.accounts ?? []} accountId={accountId} />
       <FilterModal open={addFilter} onOpenChange={setAddFilter} mailboxes={mail.data?.accounts ?? []} accountId={accountId} />
+      <MailingListModal open={addList} onOpenChange={setAddList} domains={mail.data?.domains ?? []} accountId={accountId} />
       <RoutingModal key={routingTarget?.id ?? 'none'} domain={routingTarget} onClose={() => setRoutingTarget(null)} onSaved={async () => { setRoutingTarget(null); await queryClient.invalidateQueries({ queryKey: ['mail', accountId] }); }} />
       <ConfirmDialog open={Boolean(deleteTarget)} onOpenChange={(v) => !v && setDeleteTarget(null)} title={`Delete ${deleteTarget?.label}?`} description={deleteTarget?.type === 'domain' ? 'Removes the mail domain, its mailboxes and Postfix maps.' : 'This cannot be undone.'} confirmLabel="Delete" loading={busy} onConfirm={remove} />
     </>
@@ -463,12 +488,13 @@ function AutoresponderModal({ open, onOpenChange, mailboxes, accountId }: { open
 function RoutingModal({ domain, onClose, onSaved }: { domain: MailDomain | null; onClose: () => void; onSaved: () => Promise<void> }) {
   const [routing, setRouting] = useState<'local' | 'remote'>((domain?.routing as 'local' | 'remote') ?? 'local');
   const [host, setHost] = useState(domain?.metadata?.remote_host ?? '');
+  const [spam, setSpam] = useState(domain?.spam_enabled !== false);
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     if (!domain) return;
     setBusy(true);
     try {
-      const res = await api<{ sync: { synced: boolean; error?: string } }>(`/mail/domains/${domain.id}`, { method: 'PATCH', json: { routing, remote_host: routing === 'remote' ? host : undefined } });
+      const res = await api<{ sync: { synced: boolean; error?: string } }>(`/mail/domains/${domain.id}`, { method: 'PATCH', json: { routing, remote_host: routing === 'remote' ? host : undefined, spam_enabled: spam } });
       if (res.sync?.synced === false) throw new Error(res.sync.error ?? 'Mail sync failed');
       toast.success('Mail routing updated');
       await onSaved();
@@ -479,6 +505,10 @@ function RoutingModal({ domain, onClose, onSaved }: { domain: MailDomain | null;
       <div className="space-y-4">
         <Field label="Routing"><Select value={routing} onChange={(e) => setRouting(e.target.value as 'local' | 'remote')}><option value="local">Local mailboxes (Postfix + Dovecot)</option><option value="remote">Relay to a remote mail server</option></Select></Field>
         {routing === 'remote' && <Field label="Remote MX / host" hint="Postfix relays with SMTP to this host on port 25."><Input value={host} onChange={(e) => setHost(e.target.value)} placeholder="mail.provider.com" className="font-mono" /></Field>}
+        <label className="flex items-start gap-3 rounded-xl border border-border p-3 text-[12px]">
+          <input type="checkbox" checked={spam} onChange={(e) => setSpam(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />
+          <span><span className="font-medium">Move detected spam to Junk</span><span className="mt-0.5 block text-[11px] text-muted">Requires SpamAssassin or Rspamd on the node adding an X-Spam-Flag header.</span></span>
+        </label>
       </div>
     </Modal>
   );
@@ -522,6 +552,40 @@ function FilterModal({ open, onOpenChange, mailboxes, accountId }: { open: boole
           <Field label="Action"><Select value={form.action} onChange={(e) => setForm({ ...form, action: e.target.value })}>{[['move', 'Move to folder'], ['copy', 'Copy to folder'], ['redirect', 'Forward to address'], ['discard', 'Discard'], ['mark_read', 'Mark as read'], ['keep', 'Keep in inbox']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
           {needsValue && <Field label={form.action === 'redirect' ? 'Destination address' : 'Folder'}><Input value={form.action_value} onChange={(e) => setForm({ ...form, action_value: e.target.value })} placeholder={form.action === 'redirect' ? 'owner@example.com' : 'Junk'} /></Field>}
         </div>
+      </div>
+    </Modal>
+  );
+}
+
+function MailingListModal({ open, onOpenChange, domains, accountId }: { open: boolean; onOpenChange: (v: boolean) => void; domains: MailDomain[]; accountId: string }) {
+  const queryClient = useQueryClient();
+  const [form, setForm] = useState({ mail_domain_id: domains[0]?.id ?? '', name: '', local: 'announce', members: '' });
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    setBusy(true);
+    try {
+      const members = form.members.split(/[\n,;]+/).map((m) => m.trim()).filter(Boolean);
+      await api('/mail/lists', { json: {
+        mail_domain_id: form.mail_domain_id,
+        name: form.name || form.local,
+        address: `${form.local}@${domains.find((d) => d.id === form.mail_domain_id)?.domain ?? ''}`,
+        members,
+      } });
+      toast.success('Mailing list created');
+      onOpenChange(false);
+      setForm({ ...form, name: '', members: '' });
+      await queryClient.invalidateQueries({ queryKey: ['mail', accountId] });
+    } catch (err) { toast.error(apiErrorMessage(err)); } finally { setBusy(false); }
+  };
+  return (
+    <Modal open={open} onOpenChange={onOpenChange} title="New mailing list" description="Every member receives a copy; Postfix expands the list at delivery time." footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button loading={busy} onClick={() => void submit()} disabled={!form.mail_domain_id || !form.local.trim() || !form.members.trim()}>Create list</Button></>}>
+      <div className="space-y-4">
+        <Field label="Mail domain"><Select value={form.mail_domain_id} onChange={(e) => setForm({ ...form, mail_domain_id: e.target.value })}>{domains.map((d) => <option key={d.id} value={d.id}>{d.domain}</option>)}</Select></Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="List name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Announcements" /></Field>
+          <Field label="Address"><div className="flex items-center gap-2"><Input value={form.local} onChange={(e) => setForm({ ...form, local: e.target.value })} placeholder="announce" /><span className="whitespace-nowrap text-xs text-muted">@{domains.find((d) => d.id === form.mail_domain_id)?.domain ?? 'domain'}</span></div></Field>
+        </div>
+        <Field label="Members" hint="One address per line or comma-separated"><Textarea rows={4} value={form.members} onChange={(e) => setForm({ ...form, members: e.target.value })} placeholder={'alice@example.com\nbob@example.com'} /></Field>
       </div>
     </Modal>
   );

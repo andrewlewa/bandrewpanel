@@ -180,6 +180,11 @@ export async function syncMailDomain(mailDomainId: string): Promise<void> {
     [mailDomainId],
   );
   const aliases = await query<{ source: string; destination: string }>('SELECT source, destination FROM mail_aliases WHERE mail_domain_id = $1', [mailDomainId]);
+  const lists = await query<{ address: string; members: string[] }>('SELECT address, members FROM mailing_lists WHERE mail_domain_id = $1 AND enabled = true', [mailDomainId]);
+  const aliasPayload = [
+    ...aliases.rows,
+    ...lists.rows.filter((l) => l.members.length > 0).map((l) => ({ source: l.address, destination: l.members.join(',') })),
+  ];
   const node = await getAgentNode(row.node_id);
   await agentCall(node, 'mail.domain.sync', {
     domain: row.domain,
@@ -187,7 +192,7 @@ export async function syncMailDomain(mailDomainId: string): Promise<void> {
     routing: row.routing,
     remote_host: typeof row.metadata?.remote_host === 'string' ? row.metadata.remote_host : undefined,
     accounts: accounts.rows.filter((x) => x.status === 'active').map((x) => ({ email: x.email, password: decrypt(x.password_enc), quota_mb: x.quota_mb })),
-    aliases: aliases.rows,
+    aliases: aliasPayload,
   }, { timeoutMs: 90_000 });
 }
 

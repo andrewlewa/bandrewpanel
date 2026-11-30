@@ -29,7 +29,7 @@ BPanel deliberately avoids copying third-party product names. Optional ecosystem
 | Email | forwarders, autoresponders, default address, routing | Yes | Postfix virtual aliases, per-domain local/remote relay, Dovecot Sieve vacation |
 | Email | filters, global filters, spam filters | Node/Integration | Sieve filters yes; SpamAssassin/Rspamd must be installed |
 | Email | SPF/DKIM/DMARC, deliverability, encryption, archiving, importers | Partial | SPF/DKIM/DMARC yes; PGP/archiving/importers planned |
-| Email | mailing lists, calendars/contacts, CalDAV/CardDAV | Planned | integration boundary |
+| Email | mailing lists, calendars/contacts, CalDAV/CardDAV | Partial | mailing lists via Postfix aliases; CalDAV/CardDAV planned |
 | Email | track delivery, disk usage, queue | Yes | queue admin is admin-only |
 | Databases | PostgreSQL/MariaDB create/delete/password/dump/optimize | Yes | engine-specific agent operations |
 | Databases | users, grants, remote hosts | Yes | pg_hba / MySQL host grants |

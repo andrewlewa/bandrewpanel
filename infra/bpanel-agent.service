@@ -14,11 +14,8 @@ LimitNOFILE=1048576
 # and manage service units. It authenticates every request with a node secret.
 User=root
 Group=root
-NoNewPrivileges=yes
+NoNewPrivileges=no
 PrivateTmp=yes
-ProtectSystem=full
-ProtectKernelTunables=no
-ProtectControlGroups=no
 ReadWritePaths=/etc /home /var /run /root
 
 [Install]

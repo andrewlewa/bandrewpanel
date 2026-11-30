@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Archive, CalendarClock, Check, Clock, HardDrive, MoreHorizontal, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { Archive, CalendarClock, Check, Cloud, Clock, HardDrive, MoreHorizontal, Plus, RefreshCw, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { api, apiErrorMessage } from '../lib/api';
 import { formatBytes, formatDate, relativeTime, statusTone, titleCase } from '../lib/utils';
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, ConfirmDialog, Field, Input, Menu, MenuItem, Modal, PageHeader, Select } from '../components/ui';
 import { StatusBadge } from '../components/data-table';
 import { AccountPicker, useSelectedAccount } from '../components/account-picker';
+import { useAuth } from '../lib/auth';
 
 interface BackupRow { id: string; kind: string; destination: string; status: string; size_mb: number; path: string | null; created_at: string; expires_at: string | null; error: string | null }
 interface Schedule { id: string; frequency: string; hour: number; retention_days: number; enabled: boolean; last_run_at: string | null }
+interface Destination { id: string; name: string; kind: string; enabled: boolean }
 
 export function BackupsPage() {
   const { accountId, selected } = useSelectedAccount();
@@ -19,6 +21,17 @@ export function BackupsPage() {
   const [deleting, setDeleting] = useState<BackupRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [schedule, setSchedule] = useState({ frequency: 'daily', hour: 2, retention_days: 14 });
+  const [destOpen, setDestOpen] = useState(false);
+  const [destForm, setDestForm] = useState({ name: '', kind: 'sftp', host: '', user: '', password: '', path: '/backups', bucket: '', prefix: 'bpanel', endpoint: '', access_key: '', secret_key: '' });
+  const [uploading, setUploading] = useState<BackupRow | null>(null);
+  const [uploadDest, setUploadDest] = useState('');
+  const isAdmin = useAuth().session?.user.role === 'admin';
+
+  const destinations = useQuery({
+    queryKey: ['backup-destinations'],
+    queryFn: () => api<{ items: Destination[] }>('/backups/destinations'),
+    enabled: isAdmin,
+  });
 
   const data = useQuery({
     queryKey: ['backups', accountId],
@@ -83,6 +96,31 @@ export function BackupsPage() {
     }
   };
 
+  const saveDest = async () => {
+    setBusy(true);
+    try {
+      const config = destForm.kind === 's3'
+        ? { endpoint: destForm.endpoint || undefined, bucket: destForm.bucket, prefix: destForm.prefix, access_key: destForm.access_key, secret_key: destForm.secret_key }
+        : { host: destForm.host, user: destForm.user, password: destForm.password, path: destForm.path };
+      await api('/backups/destinations', { json: { name: destForm.name, kind: destForm.kind, config } });
+      toast.success('Storage destination saved');
+      setDestOpen(false);
+      setDestForm({ ...destForm, name: '', host: '', user: '', password: '', bucket: '', access_key: '', secret_key: '' });
+      await queryClient.invalidateQueries({ queryKey: ['backup-destinations'] });
+    } catch (err) { toast.error(apiErrorMessage(err)); } finally { setBusy(false); }
+  };
+
+  const upload = async () => {
+    if (!uploading || !uploadDest) return;
+    setBusy(true);
+    try {
+      await api(`/backups/${uploading.id}/upload`, { json: { destination_id: uploadDest } });
+      toast.success('Backup uploaded off-site');
+      setUploading(null);
+      await queryClient.invalidateQueries({ queryKey: ['backups', accountId] });
+    } catch (err) { toast.error(apiErrorMessage(err)); } finally { setBusy(false); }
+  };
+
   return (
     <>
       <PageHeader
@@ -105,6 +143,7 @@ export function BackupsPage() {
                 </div>
                 <Menu trigger={<Button variant="ghost" size="icon-sm"><MoreHorizontal className="h-4 w-4" /></Button>}>
                   <MenuItem icon={<RotateCcw className="h-3.5 w-3.5" />} onSelect={() => setRestoring(b)}>Restore backup</MenuItem>
+                  {isAdmin && <MenuItem icon={<Upload className="h-3.5 w-3.5" />} onSelect={() => { setUploading(b); setUploadDest(destinations.data?.items[0]?.id ?? ''); }} disabled={!destinations.data?.items.length}>Upload off-site</MenuItem>}
                   <MenuItem danger icon={<Trash2 className="h-3.5 w-3.5" />} onSelect={() => setDeleting(b)}>Delete backup</MenuItem>
                 </Menu>
               </div>
@@ -131,6 +170,21 @@ export function BackupsPage() {
               <Button size="sm" className="w-full" loading={busy} onClick={() => void saveSchedule()}>Save schedule</Button>
             </CardBody>
           </Card>
+          {isAdmin && (
+            <Card>
+              <CardHeader action={<Button variant="ghost" size="icon-sm" onClick={() => setDestOpen(true)}><Plus className="h-4 w-4" /></Button>}><CardTitle subtitle="S3, SFTP, FTP or WebDAV">Off-site storage</CardTitle></CardHeader>
+              <CardBody className="space-y-2">
+                {destinations.data?.items.map((d) => (
+                  <div key={d.id} className="flex items-center gap-2 rounded-lg border border-border px-2.5 py-2">
+                    <Cloud className="h-3.5 w-3.5 text-muted" />
+                    <span className="min-w-0 flex-1 truncate text-[12px]">{d.name} <span className="text-muted">({d.kind})</span></span>
+                    <Button variant="ghost" size="icon-sm" onClick={async () => { await api(`/backups/destinations/${d.id}`, { method: 'DELETE' }); await queryClient.invalidateQueries({ queryKey: ['backup-destinations'] }); }}><Trash2 className="h-3 w-3" /></Button>
+                  </div>
+                ))}
+                {!destinations.data?.items.length && <p className="text-[12px] text-muted">Add a destination to upload snapshots off the node.</p>}
+              </CardBody>
+            </Card>
+          )}
           <Card>
             <CardBody className="space-y-1.5 text-[11px] text-muted">
               <p className="mb-1 font-medium text-foreground">What is included</p>
@@ -148,6 +202,44 @@ export function BackupsPage() {
       </Modal>
       <ConfirmDialog open={Boolean(restoring)} onOpenChange={(v) => !v && setRestoring(null)} title="Restore this backup?" description="Files will be extracted over the account home. Existing files with the same names are overwritten." confirmLabel="Restore" tone="primary" loading={busy} onConfirm={restore} />
       <ConfirmDialog open={Boolean(deleting)} onOpenChange={(v) => !v && setDeleting(null)} title="Delete this backup?" description="The archive is deleted from the node." confirmLabel="Delete" loading={busy} onConfirm={remove} />
+      <Modal open={destOpen} onOpenChange={setDestOpen} title="Off-site destination" description="Credentials are encrypted with the panel key before they reach Postgres." footer={<><Button variant="ghost" onClick={() => setDestOpen(false)}>Cancel</Button><Button loading={busy} onClick={() => void saveDest()} disabled={!destForm.name.trim() || (destForm.kind === 's3' ? !destForm.bucket.trim() : !destForm.host.trim())}>Save destination</Button></>}>
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Name"><Input value={destForm.name} onChange={(e) => setDestForm({ ...destForm, name: e.target.value })} placeholder="Nightly S3" /></Field>
+            <Field label="Protocol"><Select value={destForm.kind} onChange={(e) => setDestForm({ ...destForm, kind: e.target.value })}><option value="s3">S3 compatible</option><option value="sftp">SFTP</option><option value="ftp">FTP</option><option value="webdav">WebDAV</option></Select></Field>
+          </div>
+          {destForm.kind === 's3' ? (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Bucket"><Input value={destForm.bucket} onChange={(e) => setDestForm({ ...destForm, bucket: e.target.value })} /></Field>
+                <Field label="Prefix"><Input value={destForm.prefix} onChange={(e) => setDestForm({ ...destForm, prefix: e.target.value })} /></Field>
+              </div>
+              <Field label="Endpoint" hint="Leave blank for AWS"><Input value={destForm.endpoint} onChange={(e) => setDestForm({ ...destForm, endpoint: e.target.value })} placeholder="https://s3.example.com" /></Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Access key"><Input value={destForm.access_key} onChange={(e) => setDestForm({ ...destForm, access_key: e.target.value })} /></Field>
+                <Field label="Secret key"><Input type="password" value={destForm.secret_key} onChange={(e) => setDestForm({ ...destForm, secret_key: e.target.value })} /></Field>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Host"><Input value={destForm.host} onChange={(e) => setDestForm({ ...destForm, host: e.target.value })} /></Field>
+                <Field label="Remote path"><Input value={destForm.path} onChange={(e) => setDestForm({ ...destForm, path: e.target.value })} /></Field>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Username"><Input value={destForm.user} onChange={(e) => setDestForm({ ...destForm, user: e.target.value })} /></Field>
+                <Field label="Password"><Input type="password" value={destForm.password} onChange={(e) => setDestForm({ ...destForm, password: e.target.value })} /></Field>
+              </div>
+            </>
+          )}
+        </div>
+      </Modal>
+      <Modal open={Boolean(uploading)} onOpenChange={(v) => !v && setUploading(null)} title="Upload backup" description="The agent streams the archive to the selected destination." footer={<><Button variant="ghost" onClick={() => setUploading(null)}>Cancel</Button><Button loading={busy} onClick={() => void upload()} disabled={!uploadDest}>Upload</Button></>}>
+        <div className="space-y-3">
+          <Field label="Destination"><Select value={uploadDest} onChange={(e) => setUploadDest(e.target.value)}>{(destinations.data?.items ?? []).map((d) => <option key={d.id} value={d.id}>{d.name} ({d.kind})</option>)}</Select></Field>
+          <p className="text-[11px] text-muted">{uploading ? `${titleCase(uploading.kind)} backup from ${formatDate(uploading.created_at)}` : ''}</p>
+        </div>
+      </Modal>
     </>
   );
 }
