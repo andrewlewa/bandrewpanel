@@ -45,7 +45,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { data: nodes } = useQuery({
     queryKey: ['nodes', 'sidebar'],
     queryFn: () => api<{ items: NodeLite[] }>('/nodes'),
-    enabled: Boolean(session) && role !== 'client',
+    enabled: Boolean(session) && role === 'admin',
     refetchInterval: 60_000,
   });
   const online = nodes?.items.filter((n) => n.status === 'online').length ?? 0;
@@ -87,7 +87,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         ))}
       </nav>
       <div className="border-t border-border p-3">
-        {role !== 'client' && (
+        {role === 'admin' && (
           <div className="mb-2 rounded-xl border border-border bg-surface-2/60 px-3 py-2.5">
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted">

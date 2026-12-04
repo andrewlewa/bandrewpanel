@@ -81,6 +81,14 @@ interface AdminDashboard {
   accounts: Array<{ id: string; username: string; domain: string; status: string; package_name: string | null; node_name: string | null; owner_email: string | null; created_at: string }>;
 }
 
+interface ResellerDashboard {
+  totals: Record<string, number>;
+  nodes: AdminNode[];
+  recent_jobs: Array<{ id: string; type: string; status: string; error: string | null; created_at: string; domain: string | null; username: string | null }>;
+  top_accounts: Array<{ id: string; username: string; domain: string; disk_used_mb: number; disk_mb: number; disk_percent: number }>;
+  accounts: Array<{ id: string; username: string; domain: string; status: string; package_name: string | null; node_name: string | null; owner_email: string | null; created_at: string; suspended_at: string | null }>;
+}
+
 function greeting(): string {
   const h = new Date().getHours();
   if (h < 5) return 'Good night';
@@ -302,6 +310,91 @@ function AdminDashboardView({ data, name }: { data: AdminDashboard; name: string
             )}
           </div>
         </Card>
+      </div>
+    </>
+  );
+}
+
+function ResellerDashboardView({ data, name }: { data: ResellerDashboard; name: string }) {
+  const navigate = useNavigate();
+  const firstName = name.trim().split(/\s+/)[0] || 'reseller';
+  const active = data.totals.accounts_active ?? 0;
+  const suspended = data.totals.accounts_suspended ?? 0;
+  const nodes = data.nodes ?? [];
+  return (
+    <>
+      <PageHeader
+        title={`${greeting()}, ${firstName}.`}
+        description={`${active} active ${active === 1 ? 'customer' : 'customers'} across ${nodes.length} ${nodes.length === 1 ? 'node' : 'nodes'} in your reseller scope.`}
+        actions={<Button onClick={() => navigate('/accounts?create=1')} icon={<Plus className="h-4 w-4" />}>New customer</Button>}
+      />
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatCard label="Active accounts" value={active} sub={`${suspended} suspended · ${data.totals.accounts_pending ?? 0} pending`} icon={<Users className="h-4 w-4" />} />
+        <StatCard label="Domains" value={data.totals.domains ?? 0} sub={`${data.totals.zones ?? 0} DNS ${data.totals.zones === 1 ? 'zone' : 'zones'}`} icon={<Globe2 className="h-4 w-4" />} />
+        <StatCard label="Mailboxes" value={data.totals.mailboxes ?? 0} sub="Across customer domains" icon={<Mail className="h-4 w-4" />} />
+        <StatCard label="Nodes" value={nodes.length} sub={`${nodes.filter((node) => node.status === 'online').length} online`} icon={<Server className="h-4 w-4" />} tone={nodes.length && nodes.every((node) => node.status === 'online') ? 'success' : 'neutral'} />
+      </div>
+
+      <div className="mt-5 grid items-start gap-5 xl:grid-cols-[1.45fr_1fr]">
+        <Card className="overflow-hidden">
+          <CardHeader action={<Link to="/accounts" className="text-[11px] font-medium text-muted transition hover:text-foreground">All customers</Link>}>
+            <CardTitle subtitle="Accounts in your reseller scope">Customers</CardTitle>
+          </CardHeader>
+          <div className="divide-y divide-border">
+            {data.accounts.slice(0, 8).map((account) => (
+              <div key={account.id} className="flex items-center gap-3 px-5 py-3">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-surface-2 text-[11px] font-semibold text-muted">{account.username.slice(0, 2).toUpperCase()}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-medium">{account.domain}</p>
+                  <p className="truncate text-[11px] text-muted">{account.owner_email ?? account.username} · {account.package_name ?? 'Custom plan'} · {account.node_name ?? 'Unassigned'}</p>
+                </div>
+                <StatusBadge status={account.status} />
+              </div>
+            ))}
+            {!data.accounts.length && <EmptyState icon={<Users className="h-4 w-4" />} title="No customers yet" description="Accounts you create will appear here." action={<Button size="sm" variant="secondary" onClick={() => navigate('/accounts?create=1')}>New customer</Button>} />}
+          </div>
+        </Card>
+
+        <div className="space-y-5">
+          <Card>
+            <CardHeader action={<Link to="/monitoring" className="text-[11px] font-medium text-muted transition hover:text-foreground">Monitor</Link>}>
+              <CardTitle subtitle="Nodes in your scope">Infrastructure</CardTitle>
+            </CardHeader>
+            <div className="divide-y divide-border">
+              {nodes.slice(0, 4).map((node) => (
+                <div key={node.id} className="flex items-center gap-3 px-5 py-3">
+                  <Dot tone={statusTone(node.status)} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[12.5px] font-medium">{node.name}</p>
+                    <p className="truncate text-[11px] text-muted">{node.roles.join(', ') || 'No roles assigned'}</p>
+                  </div>
+                  <StatusBadge status={node.status} />
+                </div>
+              ))}
+              {!nodes.length && <div className="px-5 py-4 text-[12.5px] text-muted">No nodes are assigned to your scope yet.</div>}
+            </div>
+          </Card>
+
+          <Card>
+            <CardHeader action={<Link to="/monitoring" className="text-[11px] font-medium text-muted transition hover:text-foreground">View activity</Link>}>
+              <CardTitle subtitle="Recent customer operations">Jobs</CardTitle>
+            </CardHeader>
+            <div className="divide-y divide-border">
+              {data.recent_jobs.slice(0, 5).map((job) => (
+                <div key={job.id} className="flex items-center gap-2.5 px-5 py-3">
+                  <Dot tone={statusTone(job.status)} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[12.5px] font-medium">{titleCase(job.type)}</p>
+                    <p className="truncate text-[11px] text-muted">{job.domain ?? job.username ?? 'System'} · {relativeTime(job.created_at)}</p>
+                  </div>
+                  <StatusBadge status={job.status} />
+                </div>
+              ))}
+              {!data.recent_jobs.length && <div className="px-5 py-4 text-[12.5px] text-muted">No jobs have run in your scope yet.</div>}
+            </div>
+          </Card>
+        </div>
       </div>
     </>
   );
@@ -536,6 +629,9 @@ export function DashboardPage() {
 
   if (session?.user.role === 'client') {
     return <ClientDashboardView data={data} name={displayName} />;
+  }
+  if (session?.user.role === 'reseller') {
+    return <ResellerDashboardView data={data as unknown as ResellerDashboard} name={displayName} />;
   }
   return <AdminDashboardView data={data} name={displayName} />;
 }
