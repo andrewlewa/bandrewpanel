@@ -65,8 +65,9 @@ export async function dnsRoutes(app: FastifyInstance): Promise<void> {
 
   app.get<{ Params: { id: string } }>('/api/v1/dns/zones/:id', async (req, reply) => {
     const zone = await zoneFor(req, req.params.id);
+    const full = await query('SELECT * FROM dns_zones WHERE id = $1', [zone.id]);
     const records = await query('SELECT * FROM dns_records WHERE zone_id = $1 ORDER BY type, name, id', [zone.id]);
-    return reply.send({ ok: true, data: { ...zone, records: records.rows } });
+    return reply.send({ ok: true, data: { ...full.rows[0], records: records.rows } });
   });
 
   app.post<{ Body: { account_id?: string; name: string; ttl?: number } }>('/api/v1/dns/zones', async (req, reply) => {
