@@ -235,8 +235,68 @@ async fn write_global_config() -> AgentResult<(usize, usize)> {
         }
     }
 
-    let dovecot_conf = format!(
-        r#"# Managed by BPanel — virtual mail configuration (Dovecot 2.4)
+    let version_out = util::run("dovecot", ["--version"]).await?;
+    let version = String::from_utf8_lossy(&version_out.stdout)
+        .trim()
+        .to_string();
+    let legacy_dovecot =
+        version.starts_with("2.1") || version.starts_with("2.2") || version.starts_with("2.3");
+
+    let dovecot_conf = if legacy_dovecot {
+        format!(
+            r#"# Managed by BPanel — virtual mail configuration (Dovecot 2.3)
+mail_location = maildir:~/Maildir
+mail_uid = {uid}
+mail_gid = {uid}
+first_valid_uid = {uid}
+mail_plugins = $mail_plugins quota
+
+passdb {{
+  driver = passwd-file
+  args = scheme=SHA512-CRYPT username_format=%u {DOVECOT_DIR}/users
+}}
+
+userdb {{
+  driver = passwd-file
+  args = username_format=%u {DOVECOT_DIR}/users
+}}
+
+protocol imap {{
+  mail_plugins = $mail_plugins imap_quota
+}}
+
+protocol lmtp {{
+  auth_username_format = %Lu
+  mail_plugins = $mail_plugins sieve
+}}
+
+plugin {{
+  sieve = ~/.dovecot.sieve
+  sieve_dir = ~/sieve
+  sieve_vacation_check_recipient = no
+}}
+
+service lmtp {{
+  unix_listener /var/spool/postfix/private/dovecot-lmtp {{
+    mode = 0600
+    user = postfix
+    group = postfix
+  }}
+}}
+
+service auth {{
+  unix_listener /var/spool/postfix/private/auth {{
+    mode = 0660
+    user = postfix
+    group = postfix
+  }}
+}}
+"#,
+            uid = VMAIL_UID
+        )
+    } else {
+        format!(
+            r#"# Managed by BPanel — virtual mail configuration (Dovecot 2.4+)
 mail_driver = maildir
 mail_home = /var/vmail/%{{user | domain}}/%{{user | username}}
 mail_path = %{{home}}/Maildir
@@ -294,8 +354,10 @@ service auth {{
   }}
 }}
 "#,
-        uid = VMAIL_UID
-    );
+            uid = VMAIL_UID
+        )
+    };
+
     util::write_atomic(
         &PathBuf::from("/etc/dovecot/conf.d/99-bpanel.conf"),
         dovecot_conf.as_bytes(),

@@ -70,7 +70,7 @@ apt-get install -y --no-install-recommends \
 
 # Hosting services. Meta packages keep this portable across Ubuntu releases.
 apt-get install -y --no-install-recommends \
-  bind9 bind9utils postfix dovecot-core dovecot-imapd dovecot-pop3d dovecot-lmtpd \
+  bind9 bind9utils postfix dovecot-core dovecot-imapd dovecot-pop3d dovecot-lmtpd dovecot-sieve dovecot-managesieved \
   vsftpd mariadb-server php-fpm php-cli php-mysql php-curl php-mbstring php-xml php-zip php-gd php-intl
 
 # Node.js 22+.
