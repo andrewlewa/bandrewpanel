@@ -221,37 +221,6 @@ function AdminDashboardView({ data, name }: { data: AdminDashboard; name: string
               )}
             </div>
           </Card>
-
-          <Card>
-            <CardHeader action={issues.length || data.security.length ? <Link to="/security" className="text-[11px] font-medium text-muted transition hover:text-foreground">Open</Link> : undefined}>
-              <CardTitle subtitle="Events that may need a human">Attention</CardTitle>
-            </CardHeader>
-            <div className="divide-y divide-border">
-              {issues.slice(0, 3).map((issue) => (
-                <div key={`${issue.node_id}-${issue.name}`} className="flex items-start gap-2.5 px-5 py-3">
-                  <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-                  <div className="min-w-0">
-                    <p className="text-[13px] font-medium">{issue.name} is {issue.status}</p>
-                    <p className="text-[11px] text-muted">Service check {relativeTime(issue.last_checked_at)}</p>
-                  </div>
-                </div>
-              ))}
-              {data.security.slice(0, 2).map((event) => (
-                <div key={event.id} className="flex items-start gap-2.5 px-5 py-3">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
-                  <div className="min-w-0">
-                    <p className="truncate text-[13px] font-medium">{titleCase(event.type)}</p>
-                    <p className="text-[11px] text-muted">{event.ip ?? 'Unknown source'} · {relativeTime(event.created_at)}</p>
-                  </div>
-                </div>
-              ))}
-              {!issues.length && !data.security.length && (
-                <div className="flex items-center gap-2 px-5 py-6 text-[13px] text-muted">
-                  <CheckCircle2 className="h-4 w-4 text-success" /> Everything looks healthy.
-                </div>
-              )}
-            </div>
-          </Card>
         </div>
       </div>
 
@@ -292,7 +261,45 @@ function AdminDashboardView({ data, name }: { data: AdminDashboard; name: string
                 <Badge tone={statusTone(job.status)}>{titleCase(job.status)}</Badge>
               </div>
             ))}
-            {!data.recent_jobs.length && <EmptyState icon={<Activity className="h-4 w-4" />} title="No jobs have run yet" description="Provisioning and maintenance operations will appear here." />}
+            {!data.recent_jobs.length && (
+              <div className="flex items-center gap-2 px-5 py-4 text-[12.5px] text-muted">
+                <Activity className="h-4 w-4 text-muted-soft" /> No jobs have run yet.
+                <Link to="/monitoring" className="ml-auto text-[11px] font-medium text-muted transition hover:text-foreground">View activity</Link>
+              </div>
+            )}
+          </div>
+        </Card>
+      </div>
+
+      <div className="mt-5">
+        <Card>
+          <CardHeader action={issues.length || data.security.length ? <Link to="/security" className="text-[11px] font-medium text-muted transition hover:text-foreground">Open</Link> : undefined}>
+            <CardTitle subtitle="Events that may need a human">Attention</CardTitle>
+          </CardHeader>
+          <div className="divide-y divide-border">
+            {issues.slice(0, 3).map((issue) => (
+              <div key={`${issue.node_id}-${issue.name}`} className="flex items-start gap-2.5 px-5 py-3">
+                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                <div className="min-w-0">
+                  <p className="text-[13px] font-medium">{issue.name} is {issue.status}</p>
+                  <p className="text-[11px] text-muted">Service check {relativeTime(issue.last_checked_at)}</p>
+                </div>
+              </div>
+            ))}
+            {data.security.slice(0, 2).map((event) => (
+              <div key={event.id} className="flex items-start gap-2.5 px-5 py-3">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-medium">{titleCase(event.type)}</p>
+                  <p className="text-[11px] text-muted">{event.ip ?? 'Unknown source'} · {relativeTime(event.created_at)}</p>
+                </div>
+              </div>
+            ))}
+            {!issues.length && !data.security.length && (
+              <div className="flex items-center gap-2 px-5 py-6 text-[13px] text-muted">
+                <CheckCircle2 className="h-4 w-4 text-success" /> Everything looks healthy.
+              </div>
+            )}
           </div>
         </Card>
       </div>
