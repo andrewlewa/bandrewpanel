@@ -310,7 +310,18 @@ pub async fn mkdir(state: &AppState, params: Value) -> AgentResult<Value> {
         .await
         .map_err(util::friendly_io)?;
     let (uid, gid) = util::uid_gid(&username)?;
-    util::set_owner(&target, uid, gid)?;
+    let is_web_root = target == home.join("public_html");
+    let target_gid = if is_web_root {
+        util::group_gid("www-data").unwrap_or(gid)
+    } else {
+        gid
+    };
+    util::set_owner(&target, uid, target_gid)?;
+    if is_web_root {
+        tokio::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o750))
+            .await
+            .map_err(util::friendly_io)?;
+    }
     Ok(entry_json(&home, &target))
 }
 
