@@ -68,7 +68,7 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
         `SELECT a.id, a.username, a.domain, a.status, a.disk_used_mb, a.bandwidth_used_mb, a.created_at, a.suspended_at,
                 p.name AS package_name, n.name AS node_name, u.email AS owner_email
          FROM accounts a LEFT JOIN packages p ON p.id = a.package_id LEFT JOIN nodes n ON n.id = a.node_id LEFT JOIN users u ON u.id = a.user_id
-         WHERE ${scope.sql} ORDER BY a.created_at DESC LIMIT 12`,
+         WHERE ${scope.sql} AND a.status <> 'terminated' ORDER BY a.created_at DESC LIMIT 12`,
         scope.params,
       );
       const resellerTop = await query(
@@ -133,7 +133,7 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
       `SELECT a.id, a.username, a.domain, a.status, a.disk_used_mb, a.bandwidth_used_mb, a.created_at, a.suspended_at,
               p.name AS package_name, n.name AS node_name, u.email AS owner_email
        FROM accounts a LEFT JOIN packages p ON p.id = a.package_id LEFT JOIN nodes n ON n.id = a.node_id LEFT JOIN users u ON u.id = a.user_id
-       WHERE ${scope.sql} ORDER BY a.created_at DESC LIMIT 12`,
+       WHERE ${scope.sql} AND a.status <> 'terminated' ORDER BY a.created_at DESC LIMIT 12`,
       scope.params,
     );
     return reply.send({
