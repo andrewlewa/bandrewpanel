@@ -11,7 +11,21 @@ nodes run only the agent.
 - At least 2 GB RAM and 10 GB free disk for the panel host
 - Ports 80/443 open to users; port 8443 reachable only from the control plane
 
-## One-line install
+## Private repository
+
+The repository is private. Copy the checkout to the target host and run the
+installer with `BPANEL_SOURCE_DIR`:
+
+```bash
+rsync -az --exclude node_modules --exclude target --exclude .git \
+  ./ root@server:/root/bpanel-src/
+
+ssh root@server \
+  'BPANEL_SOURCE_DIR=/root/bpanel-src BPANEL_DOMAIN=panel.example.com \
+   BPANEL_ADMIN_EMAIL=you@example.com bash /root/bpanel-src/install.sh'
+```
+
+If the repository is public, the one-line form also works:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/andrewlewa/bandrewpanel/refs/heads/main/install.sh \

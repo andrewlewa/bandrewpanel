@@ -10,6 +10,7 @@
 #   BPANEL_ADMIN_PASSWORD  Optional; generated and stored in /root/.bpanel-credentials
 #   BPANEL_DIR             Install directory (default /opt/bpanel)
 #   BPANEL_REF             Git branch/tag (default main)
+#   BPANEL_SOURCE_DIR      Copy this local checkout instead of cloning (private installs)
 #   BPANEL_ALLOW_HTTP=1    Local-only HTTP mode for testing (binds 127.0.0.1:8080)
 set -euo pipefail
 
@@ -84,18 +85,29 @@ export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 corepack enable >/dev/null 2>&1 || true
 corepack prepare pnpm@12.15.0 --activate >/dev/null 2>&1 || npm install -g pnpm@12.15.0
 
-if ! command -v cargo >/dev/null 2>&1; then
-  echo "[BPanel] Installing Rust toolchain…"
-  apt-get install -y --no-install-recommends rustc cargo
+if ! command -v cargo >/dev/null 2>&1 || [[ "$(printf '%s\n' 1.85 "$(cargo --version 2>/dev/null | awk '{print $2}' | cut -d. -f1-2)" | sort -V | head -1)" != "1.85" ]]; then
+  echo "[BPanel] Installing a current Rust toolchain (edition 2024)…"
+  export RUSTUP_HOME=/usr/local/rustup
+  export CARGO_HOME=/usr/local/cargo
+  export PATH="/usr/local/cargo/bin:$PATH"
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path
+  export PATH="/usr/local/cargo/bin:$PATH"
 fi
 
 getent group bpanel >/dev/null || groupadd --system bpanel
 id bpanel >/dev/null 2>&1 || useradd --system --gid bpanel --home-dir "$DATA_DIR" --shell /usr/sbin/nologin bpanel
+chown -R bpanel:bpanel /usr/local/cargo /usr/local/rustup 2>/dev/null || true
 install -d -o bpanel -g bpanel -m 0750 "$DATA_DIR"
 install -d -o root -g bpanel -m 0750 /etc/bpanel
 
 echo "[BPanel] Fetching source…"
-if [[ -d "$APP_DIR/.git" ]]; then
+if [[ -n "${BPANEL_SOURCE_DIR:-}" ]]; then
+  [[ -d "$BPANEL_SOURCE_DIR" ]] || { echo "BPANEL_SOURCE_DIR is not a directory." >&2; exit 1; }
+  install -d -o bpanel -g bpanel -m 0750 "$APP_DIR"
+  rsync -a --delete \
+    --exclude node_modules --exclude target --exclude .git --exclude '.env' \
+    "$BPANEL_SOURCE_DIR"/ "$APP_DIR"/
+elif [[ -d "$APP_DIR/.git" ]]; then
   git -C "$APP_DIR" fetch --depth 1 origin "$REF"
   git -C "$APP_DIR" checkout -q FETCH_HEAD
 else

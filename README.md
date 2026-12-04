@@ -58,11 +58,16 @@ See [`docs/FEATURES.md`](docs/FEATURES.md) for the detailed matrix and integrati
 
 ## Install
 
-Production, single host, with HTTPS:
+The repository is private. From a machine with access, copy the checkout to the
+server and run the installer there:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/andrewlewa/bandrewpanel/refs/heads/main/install.sh \
-  | sudo env BPANEL_DOMAIN=panel.example.com BPANEL_ADMIN_EMAIL=you@example.com bash
+rsync -az --exclude node_modules --exclude target --exclude .git \
+  ./ root@server:/root/bpanel-src/
+
+ssh root@server \
+  'BPANEL_SOURCE_DIR=/root/bpanel-src BPANEL_DOMAIN=panel.example.com \
+   BPANEL_ADMIN_EMAIL=you@example.com bash /root/bpanel-src/install.sh'
 ```
 
 The installer provisions PostgreSQL, Redis, nginx, BIND, Postfix, Dovecot,
@@ -71,6 +76,13 @@ node and writes the admin password to `/root/.bpanel-credentials` (`0600`).
 See [`docs/INSTALL.md`](docs/INSTALL.md) for manual install, upgrades and node
 enrollment, and [`docs/PRODUCTION-READINESS.md`](docs/PRODUCTION-READINESS.md)
 for the go-live checklist.
+
+If the repository is made public later, the raw one-line form is:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/andrewlewa/bandrewpanel/refs/heads/main/install.sh \
+  | sudo env BPANEL_DOMAIN=panel.example.com BPANEL_ADMIN_EMAIL=you@example.com bash
+```
 
 ## Quick start (development)
 
