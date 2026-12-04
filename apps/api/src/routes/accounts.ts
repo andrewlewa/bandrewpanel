@@ -137,6 +137,7 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
     const pkg = await query('SELECT * FROM packages WHERE id = $1', [body.package_id]);
     if (!pkg.rows[0]) throw notFound('Package');
     const node = await pickNode(body.node_id);
+    const publicDnsAddress = String((await getSetting<string>('dns.public_ip').catch(() => '')) ?? '').trim() || node.address;
     const resellerId = actor.role === 'reseller' ? actor.userId : body.reseller_id ?? null;
 
     const existingUser = await query<{ id: string; role: string; status: string; reseller_id: string | null }>('SELECT id, role, status, reseller_id FROM users WHERE email = $1', [body.email]);
@@ -182,9 +183,9 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
         const records: Array<[string, string, string, number | null]> = [
           ['@', 'NS', ns1, null],
           ['@', 'NS', ns2, null],
-          ['@', 'A', node.address, null],
-          ['www', 'A', node.address, null],
-          ['mail', 'A', node.address, null],
+          ['@', 'A', publicDnsAddress, null],
+          ['www', 'A', publicDnsAddress, null],
+          ['mail', 'A', publicDnsAddress, null],
           ['@', 'MX', `mail.${body.domain}`, 10],
           ['@', 'TXT', 'v=spf1 a mx ~all', null],
           ['_dmarc', 'TXT', `v=DMARC1; p=none; rua=mailto:postmaster@${body.domain}`, null],

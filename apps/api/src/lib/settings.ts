@@ -18,6 +18,7 @@ const DEFAULTS: Record<string, unknown> = {
   'mail.default_quota_mb': 1024,
   'backup.retention_days': 14,
   'server.profile': 'full',
+  'dns.public_ip': '',
 };
 
 export async function getSetting<T = unknown>(key: string): Promise<T> {

@@ -12,7 +12,7 @@ const ALLOWED_KEYS = new Set([
   'branding.panel_name', 'branding.accent', 'branding.support_url', 'branding.logo_url', 'branding.footer_text',
   'security.password_min_length', 'security.session_hours', 'security.idle_minutes', 'security.max_login_attempts', 'security.lockout_minutes',
   'updates.channel', 'updates.auto', 'mail.default_quota_mb', 'backup.retention_days', 'server.profile',
-  'dns.ns1', 'dns.ns2', 'ssl.acme_email',
+  'dns.ns1', 'dns.ns2', 'dns.public_ip', 'ssl.acme_email',
 ]);
 
 export async function settingsRoutes(app: FastifyInstance): Promise<void> {

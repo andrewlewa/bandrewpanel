@@ -149,8 +149,20 @@ fn validate_target(value: &str) -> AgentResult<()> {
 
 fn render_zone(name: &str, ttl: u32, records: &[Value]) -> AgentResult<String> {
     let mut out = String::new();
+    let soa_name = records
+        .iter()
+        .find(|r| {
+            r["type"] == "NS"
+                && r["enabled"].as_bool() != Some(false)
+                && r["content"]
+                    .as_str()
+                    .is_some_and(|value| !value.trim().is_empty())
+        })
+        .and_then(|r| r["content"].as_str())
+        .map(|value| ensure_dot(value, "NS"))
+        .unwrap_or_else(|| format!("ns1.{name}."));
     out.push_str(&format!(
-        "$TTL {ttl}\n@ IN SOA ns1.{name}. hostmaster.{name}. (\n"
+        "$TTL {ttl}\n@ IN SOA {soa_name} hostmaster.{name}. (\n"
     ));
     out.push_str(&format!("  {} ; serial\n  3600 ; refresh\n  1800 ; retry\n  1209600 ; expire\n  86400 ; minimum\n)\n", chrono::Utc::now().timestamp()));
     if !records.iter().any(|r| r["type"] == "NS") {
@@ -306,7 +318,7 @@ async fn write_named_conf(state: &AppState) -> AgentResult<()> {
                 let dnssec = v["dnssec"].as_bool().unwrap_or(false);
                 if dnssec {
                     entries.push(format!(
-                        "zone \"{zone}\" {{ type master; file \"{}\"; key-directory \"/etc/bind/keys/{zone}\"; dnssec-policy default; }};\n",
+                        "zone \"{zone}\" {{ type master; file \"{}\"; key-directory \"/etc/bind/keys/{zone}\"; dnssec-policy default; inline-signing yes; }};\n",
                         zone_path(zone).to_string_lossy()
                     ));
                 } else {

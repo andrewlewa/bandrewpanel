@@ -8,6 +8,7 @@ import { writeAudit } from '../lib/audit.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { syncZone } from '../lib/provision.js';
 import { agentCall, getAgentNode } from '../lib/agent.js';
+import { getSetting } from '../lib/settings.js';
 
 async function zoneFor(req: Parameters<typeof resolveAccount>[0], zoneId: string): Promise<{ id: string; name: string; account_id: string | null; ttl: number }> {
   const res = await query<{ id: string; name: string; account_id: string | null; ttl: number }>('SELECT id, name, account_id, ttl FROM dns_zones WHERE id = $1', [zoneId]);
@@ -84,7 +85,7 @@ export async function dnsRoutes(app: FastifyInstance): Promise<void> {
     const res = await query<{ id: string }>('INSERT INTO dns_zones (account_id, name, ttl) VALUES ($1,$2,$3) RETURNING id', [accountId, body.name, body.ttl]);
     const zoneId = res.rows[0]!.id;
     const node = await query<{ address: string }>('SELECT n.address FROM nodes n ORDER BY n.is_default DESC LIMIT 1');
-    const address = node.rows[0]?.address ?? '127.0.0.1';
+    const address = String((await getSetting<string>('dns.public_ip').catch(() => '')) ?? '').trim() || node.rows[0]?.address || '127.0.0.1';
     for (const [name, type, content, priority] of [
       ['@', 'A', address, null],
       ['www', 'A', address, null],
