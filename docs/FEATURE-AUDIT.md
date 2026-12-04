@@ -77,6 +77,9 @@ Legend: **Tested**, **Implemented**, **Partial**, **Integration**, **Not yet**.
 - Real account provisioning: nginx vhost, PHP 8.5 FPM socket, DNS zone, mailbox,
   certificate, cron and backup.
 - Mail delivery and IMAP, Sieve filter, vacation response, mailing list.
+- Dovecot 2.3 (Ubuntu 24.04) and 2.4 configuration paths; Ubuntu 24.04 VPS
+  delivered a message over SMTP, read it over IMAPS, and emitted a Sieve
+  vacation response.
 - Webmail list/read/send/delete through Dovecot IMAPS and Postfix submission.
 - FTP login and directory listing; WordPress install/login page; Git clone.
 - DNSSEC toggle, database create/grant, SSL issuance/renewal.
