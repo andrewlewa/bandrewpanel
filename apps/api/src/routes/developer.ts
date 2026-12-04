@@ -5,6 +5,7 @@ import { clientIp, requireRole, requireScope, resolveAccount } from '../lib/acl.
 import { writeAudit } from '../lib/audit.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { agentCall, getAgentNode } from '../lib/agent.js';
+import { getSetting } from '../lib/settings.js';
 
 type RepoRow = { id: string; account_id: string; name: string; path: string; remote_url: string; branch: string; deploy: boolean; node_id: string; username: string; home_dir: string };
 
@@ -103,6 +104,7 @@ export async function developerRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Querystring: { account_id?: string } }>('/api/v1/terminal', async (req, reply) => {
     const account = await resolveAccount(req, req.query.account_id);
     const pkg = await query<{ shell_access: boolean }>('SELECT shell_access FROM packages WHERE id = $1', [account.package_id]);
-    return reply.send({ ok: true, data: { ssh: { host: account.ip ?? null, port: 22, username: account.username, home: account.home_dir }, shell_access: Boolean(pkg.rows[0]?.shell_access), note: 'SSH access depends on the node firewall and shell policy.' } });
+    const publicHost = String((await getSetting<string>('dns.public_ip').catch(() => '')) ?? '').trim();
+    return reply.send({ ok: true, data: { ssh: { host: publicHost || account.ip || null, port: 22, username: account.username, home: account.home_dir }, shell_access: Boolean(pkg.rows[0]?.shell_access), note: 'SSH access depends on the node firewall and shell policy.' } });
   });
 }

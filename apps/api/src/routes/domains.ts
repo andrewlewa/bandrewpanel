@@ -7,6 +7,7 @@ import { writeAudit } from '../lib/audit.js';
 import { badRequest, conflict, notFound, unprocessable } from '../lib/errors.js';
 import { agentCall, getAgentNode } from '../lib/agent.js';
 import { syncZone } from '../lib/provision.js';
+import { getSetting } from '../lib/settings.js';
 
 const createDomainSchema = z.object({
   account_id: z.string().uuid().optional(),
@@ -173,7 +174,8 @@ export async function domainRoutes(app: FastifyInstance): Promise<void> {
       if (body.create_dns) {
         const zone = await query<{ id: string }>('INSERT INTO dns_zones (account_id, name, kind) VALUES ($1,$2,$3) ON CONFLICT (name) DO NOTHING RETURNING id', [account.id, body.name, 'primary']);
         if (zone.rows[0]) {
-          await addDefaultRecords(zone.rows[0].id, body.name, String(account.ip ?? '127.0.0.1'));
+          const publicHost = String((await getSetting<string>('dns.public_ip').catch(() => '')) ?? '').trim();
+          await addDefaultRecords(zone.rows[0].id, body.name, publicHost || String(account.ip ?? '127.0.0.1'));
           await syncZone(zone.rows[0].id).catch(() => undefined);
         }
       }

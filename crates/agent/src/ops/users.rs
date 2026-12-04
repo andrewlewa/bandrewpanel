@@ -32,6 +32,33 @@ fn group_gid(group: &str) -> Option<u32> {
         })
 }
 
+const SFTP_SHELL: &str = "/usr/local/bin/bpanel-sftp";
+
+async fn ensure_sftp_shell() -> AgentResult<()> {
+    let server = [
+        "/usr/lib/openssh/sftp-server",
+        "/usr/libexec/openssh/sftp-server",
+    ]
+    .iter()
+    .find(|path| Path::new(path).exists())
+    .ok_or_else(|| AgentError::unsupported("OpenSSH sftp-server is not installed"))?;
+    let script = format!("#!/bin/sh\nexec {server}\n");
+    util::write_atomic(Path::new(SFTP_SHELL), script.as_bytes(), 0o755).await?;
+    let shells = std::fs::read_to_string("/etc/shells").unwrap_or_default();
+    if !shells.lines().any(|line| line.trim() == SFTP_SHELL) {
+        let next = format!(
+            "{}{SFTP_SHELL}\n",
+            if shells.is_empty() || shells.ends_with('\n') {
+                shells
+            } else {
+                format!("{shells}\n")
+            }
+        );
+        util::write_atomic(Path::new("/etc/shells"), next.as_bytes(), 0o644).await?;
+    }
+    Ok(())
+}
+
 fn ensure_account_user(state: &AppState, username: &str) -> AgentResult<PathBuf> {
     let user = util::validate_username(username)?;
     let home = util::account_home(state, &user)?;
@@ -155,6 +182,7 @@ async fn apply_quota(home: &Path, username: &str, quota_mb: u64) -> (bool, Strin
 
 pub async fn create(state: &AppState, params: Value) -> AgentResult<Value> {
     util::require_root()?;
+    ensure_sftp_shell().await?;
     let username = util::validate_username(&util::str_param(&params, "username")?)?;
     let password = util::str_param(&params, "password")?;
     if password.len() < 10 || password.len() > 200 || password.chars().any(|c| c.is_control()) {
@@ -178,7 +206,7 @@ pub async fn create(state: &AppState, params: Value) -> AgentResult<Value> {
         params
             .get("shell")
             .and_then(|v| v.as_str())
-            .unwrap_or("/usr/sbin/nologin"),
+            .unwrap_or(SFTP_SHELL),
     )?;
 
     if user_exists(&username) {
@@ -197,6 +225,10 @@ pub async fn create(state: &AppState, params: Value) -> AgentResult<Value> {
         .await?;
         if !pw.status.success() {
             return Err(AgentError::internal("Could not reset the account password"));
+        }
+        let shell_update = util::run("usermod", ["-s", shell.as_str(), username.as_str()]).await?;
+        if !shell_update.status.success() {
+            return Err(AgentError::internal("Could not update the account shell"));
         }
         for sub in ["public_html", "logs", ".bpanel-trash", "tmp", "etc"] {
             util::ensure_dir_owned(
@@ -381,7 +413,7 @@ pub async fn unsuspend(state: &AppState, params: Value) -> AgentResult<Value> {
     let shell = params
         .get("shell")
         .and_then(|v| v.as_str())
-        .unwrap_or("/usr/sbin/nologin");
+        .unwrap_or(SFTP_SHELL);
     let _ = util::run("usermod", ["-s", shell, username.as_str()]).await;
     let _ = std::fs::remove_file(state.config.state_dir.join("suspended").join(&username));
     Ok(json!({ "suspended": false, "username": username }))

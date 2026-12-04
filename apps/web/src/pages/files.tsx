@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   Archive,
   ArrowLeft,
+  CheckSquare,
   ChevronRight,
   Download,
   Eye,
@@ -18,6 +19,7 @@ import {
   HardDrive,
   Home,
   Loader2,
+  Lock,
   MoreHorizontal,
   Pencil,
   RefreshCw,
@@ -43,6 +45,12 @@ interface FileEntry {
   group: string;
   modified: string;
   mime: string;
+}
+
+const PROTECTED_ACCOUNT_DIRS = new Set(['etc', 'logs', 'public_html', 'tmp']);
+
+function isProtectedEntry(file: FileEntry): boolean {
+  return file.is_dir && file.path.split('/').filter(Boolean).length === 1 && PROTECTED_ACCOUNT_DIRS.has(file.name);
 }
 
 function iconFor(file: FileEntry) {
@@ -73,6 +81,9 @@ export function FilesPage() {
   const [deleting, setDeleting] = useState<FileEntry | null>(null);
   const [trashOpen, setTrashOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const uploadRef = useRef<HTMLInputElement>(null);
 
   const listing = useQuery({
@@ -95,6 +106,34 @@ export function FilesPage() {
 
   const items = searchOpen && search.length >= 2 ? (searchResults.data?.items ?? []) : (listing.data?.items ?? []);
   const crumbs = path.split('/').filter(Boolean);
+  const selectableItems = items.filter((file) => !isProtectedEntry(file));
+  const allSelected = selectableItems.length > 0 && selectableItems.every((file) => selectedPaths.has(file.path));
+
+  useEffect(() => {
+    setSelectedPaths(new Set());
+    setBulkDeleteOpen(false);
+  }, [accountId, path, searchOpen]);
+
+  useEffect(() => {
+    if (!selectMode) setSelectedPaths(new Set());
+  }, [selectMode]);
+
+  const toggleSelected = (filePath: string) => {
+    setSelectedPaths((current) => {
+      const next = new Set(current);
+      if (next.has(filePath)) next.delete(filePath);
+      else next.add(filePath);
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    if (allSelected) {
+      setSelectedPaths(new Set());
+      return;
+    }
+    setSelectedPaths(new Set(selectableItems.map((file) => file.path)));
+  };
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ['files', accountId] });
@@ -224,7 +263,7 @@ export function FilesPage() {
   };
 
   const doDelete = async () => {
-    if (!deleting) return;
+    if (!deleting || isProtectedEntry(deleting)) return;
     setBusy(true);
     try {
       await api('/files/delete', { json: { account_id: accountId, path: deleting.path } });
@@ -233,6 +272,30 @@ export function FilesPage() {
       await refresh();
     } catch (err) {
       toast.error(apiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doBulkDelete = async () => {
+    const paths = Array.from(selectedPaths);
+    if (!paths.length) return;
+    setBusy(true);
+    let failed = 0;
+    try {
+      for (const itemPath of paths) {
+        try {
+          await api('/files/delete', { json: { account_id: accountId, path: itemPath } });
+        } catch {
+          failed += 1;
+        }
+      }
+      if (failed) toast.warning(`${paths.length - failed} of ${paths.length} items moved to trash`);
+      else toast.success(`${paths.length} item${paths.length === 1 ? '' : 's'} moved to trash`);
+      setBulkDeleteOpen(false);
+      setSelectedPaths(new Set());
+      setSelectMode(false);
+      await refresh();
     } finally {
       setBusy(false);
     }
@@ -281,6 +344,7 @@ export function FilesPage() {
         actions={
           <>
             <AccountPicker />
+            <Button variant={selectMode ? 'secondary' : 'ghost'} icon={<CheckSquare className="h-4 w-4" />} onClick={() => setSelectMode((value) => !value)}>{selectMode ? 'Cancel select' : 'Select'}</Button>
             <Button variant="secondary" icon={<Trash2 className="h-4 w-4" />} onClick={() => setTrashOpen(true)}>Trash</Button>
             <input ref={uploadRef} type="file" multiple className="hidden" onChange={(e) => void doUpload(e.target.files)} />
             <Button icon={<Upload className="h-4 w-4" />} loading={busy} onClick={() => uploadRef.current?.click()}>Upload</Button>
@@ -311,21 +375,45 @@ export function FilesPage() {
         </div>
       </div>
 
+      {selectMode && (
+        <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 text-[12px]">
+          <label className="flex items-center gap-2 font-medium">
+            <input type="checkbox" checked={allSelected} onChange={toggleAll} className="h-3.5 w-3.5 rounded border-border accent-primary" />
+            Select all
+          </label>
+          <span className="text-muted">{selectedPaths.size} selected</span>
+          <span className="hidden text-[11px] text-muted-soft sm:inline">Protected system folders are locked.</span>
+          <Button size="sm" variant="danger" className="ml-auto" disabled={!selectedPaths.size} loading={busy} icon={<Trash2 className="h-3.5 w-3.5" />} onClick={() => setBulkDeleteOpen(true)}>Delete selected</Button>
+        </div>
+      )}
+
       {searchOpen && <div className="mb-3"><SearchInput value={search} onChange={setSearch} placeholder="Search this account…" /></div>}
 
       <div className="overflow-hidden rounded-2xl border border-border bg-surface">
-        <div className="grid grid-cols-[1fr_100px_110px_90px_40px] items-center gap-2 border-b border-border bg-surface-2/60 px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted max-sm:grid-cols-[1fr_80px_40px]">
+        <div className={`grid items-center gap-2 border-b border-border bg-surface-2/60 px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted ${selectMode ? 'grid-cols-[26px_1fr_100px_110px_90px_40px] max-sm:grid-cols-[26px_1fr_80px_40px]' : 'grid-cols-[1fr_100px_110px_90px_40px] max-sm:grid-cols-[1fr_80px_40px]'}`}>
+          {selectMode ? <input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Select all visible files" className="h-3.5 w-3.5 rounded border-border accent-primary" /> : null}
           <span>Name</span><span className="text-right">Size</span><span className="text-right max-sm:hidden">Modified</span><span className="max-sm:hidden">Permissions</span><span />
         </div>
         {listing.isLoading ? (
           <div className="space-y-2 p-4">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-9" />)}</div>
         ) : items.length ? (
           items.map((file) => (
-            <div key={file.path} className="group grid grid-cols-[1fr_100px_110px_90px_40px] items-center gap-2 border-b border-border/60 px-4 py-2.5 transition last:border-0 hover:bg-surface-2/50 max-sm:grid-cols-[1fr_80px_40px]">
+            <div key={file.path} className={`group grid items-center gap-2 border-b border-border/60 px-4 py-2.5 transition last:border-0 hover:bg-surface-2/50 ${selectMode ? 'grid-cols-[26px_1fr_100px_110px_90px_40px] max-sm:grid-cols-[26px_1fr_80px_40px]' : 'grid-cols-[1fr_100px_110px_90px_40px] max-sm:grid-cols-[1fr_80px_40px]'}`}>
+              {selectMode && (
+                <input
+                  type="checkbox"
+                  checked={selectedPaths.has(file.path)}
+                  onChange={() => toggleSelected(file.path)}
+                  disabled={isProtectedEntry(file)}
+                  aria-label={`Select ${file.name}`}
+                  className="h-3.5 w-3.5 rounded border-border accent-primary disabled:cursor-not-allowed disabled:opacity-30"
+                />
+              )}
               <button onClick={() => void openFile(file)} className="flex min-w-0 items-center gap-2.5 text-left">
                 {iconFor(file)}
                 <span className="truncate text-[12.5px]">{file.name}</span>
                 {file.is_symlink && <Badge tone="warning">link</Badge>}
+                {isProtectedEntry(file) && <Badge tone="neutral"><Lock className="h-2.5 w-2.5" /> protected</Badge>}
               </button>
               <span className="text-right text-[11px] tabular text-muted">{file.is_dir ? '—' : formatBytes(file.size)}</span>
               <span className="text-right text-[10.5px] text-muted max-sm:hidden">{formatDate(file.modified, false)}</span>
@@ -334,12 +422,12 @@ export function FilesPage() {
                 {file.is_dir && <MenuItem icon={<FolderOpen className="h-3.5 w-3.5" />} onSelect={() => { setPath(file.path); setSearchOpen(false); }}>Open</MenuItem>}
                 {!file.is_dir && <MenuItem icon={<Eye className="h-3.5 w-3.5" />} onSelect={() => void openFile(file)}>Open editor</MenuItem>}
                 {!file.is_dir && <MenuItem icon={<Download className="h-3.5 w-3.5" />} onSelect={() => void download(file)}>Download</MenuItem>}
-                <MenuItem icon={<Pencil className="h-3.5 w-3.5" />} onSelect={() => { setRename(file); setNewName(file.name); }}>Rename</MenuItem>
+                {!isProtectedEntry(file) && <MenuItem icon={<Pencil className="h-3.5 w-3.5" />} onSelect={() => { setRename(file); setNewName(file.name); }}>Rename</MenuItem>}
                 <MenuItem icon={<Archive className="h-3.5 w-3.5" />} onSelect={() => void compress(file)}>Compress to .tar.gz</MenuItem>
                 {/\.(zip|tar|gz|tgz)$/i.test(file.name) && <MenuItem icon={<Archive className="h-3.5 w-3.5" />} onSelect={() => void extract(file)}>Extract here</MenuItem>}
                 <MenuItem icon={<HardDrive className="h-3.5 w-3.5" />} onSelect={() => { setChmod(file); setMode(file.mode.slice(-4)); }}>Permissions</MenuItem>
                 <MenuSeparator />
-                <MenuItem danger icon={<Trash2 className="h-3.5 w-3.5" />} onSelect={() => setDeleting(file)}>Move to trash</MenuItem>
+                {isProtectedEntry(file) ? <MenuItem disabled icon={<Lock className="h-3.5 w-3.5" />}>Protected folder</MenuItem> : <MenuItem danger icon={<Trash2 className="h-3.5 w-3.5" />} onSelect={() => setDeleting(file)}>Move to trash</MenuItem>}
               </Menu>
             </div>
           ))
@@ -391,6 +479,8 @@ export function FilesPage() {
       </Modal>
 
       <ConfirmDialog open={Boolean(deleting)} onOpenChange={(v) => !v && setDeleting(null)} title={`Move “${deleting?.name}” to trash?`} description="You can restore it from the account trash for as long as it is kept." confirmLabel="Move to trash" loading={busy} onConfirm={doDelete} />
+
+      <ConfirmDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen} title={`Move ${selectedPaths.size} item${selectedPaths.size === 1 ? '' : 's'} to trash?`} description="Selected files and folders will be moved to the account trash." confirmLabel="Move to trash" loading={busy} onConfirm={doBulkDelete} />
 
       <Modal open={trashOpen} onOpenChange={setTrashOpen} title="Trash" description="Deleted files are kept per account until emptied." size="lg" footer={<><Button variant="secondary" onClick={async () => { setBusy(true); try { await api('/files/trash/empty', { json: { account_id: accountId } }); toast.success('Trash emptied'); await trash.refetch(); } catch (err) { toast.error(apiErrorMessage(err)); } finally { setBusy(false); } }}>Empty trash</Button><Button onClick={() => setTrashOpen(false)}>Close</Button></>}>
         <div className="space-y-2">

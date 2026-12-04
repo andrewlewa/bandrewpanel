@@ -30,6 +30,7 @@ interface PackageRow {
   memory_mb: number;
   io_mbps: number;
   php_versions: string[];
+  shell_access: boolean;
 }
 
 async function capabilitiesFor(nodeId: string): Promise<Record<string, unknown>> {
@@ -77,6 +78,7 @@ async function provisionAccountInner(accountId: string, actorId: string | null):
         password,
         home: account.home_dir,
         quota_mb: pkg?.disk_mb ?? 0,
+        shell: pkg?.shell_access ? '/bin/bash' : '/usr/local/bin/bpanel-sftp',
         limits: { cpu_percent: pkg?.cpu_percent ?? 100, memory_mb: pkg?.memory_mb ?? 1024, processes: pkg?.max_processes ?? 40, io_mbps: pkg?.io_mbps ?? 0 },
       },
       { timeoutMs: 90_000 },
@@ -224,7 +226,8 @@ export async function unsuspendAccount(accountId: string): Promise<void> {
   const account = acc.rows[0];
   if (!account) throw notFound('Account');
   const node = await getAgentNode(account.node_id);
-  await agentCall(node, 'users.unsuspend', { username: account.username }, { timeoutMs: 60_000 });
+  const pkg = account.package_id ? await query<{ shell_access: boolean }>('SELECT shell_access FROM packages WHERE id = $1', [account.package_id]) : null;
+  await agentCall(node, 'users.unsuspend', { username: account.username, shell: pkg?.rows[0]?.shell_access ? '/bin/bash' : '/usr/local/bin/bpanel-sftp' }, { timeoutMs: 60_000 });
   const domains = await query<{ name: string }>('SELECT name FROM domains WHERE account_id = $1', [accountId]);
   for (const d of domains.rows) {
     await agentCall(node, 'sites.unsuspend', { domain: d.name }, { timeoutMs: 60_000 }).catch(() => undefined);

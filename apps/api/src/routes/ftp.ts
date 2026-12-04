@@ -6,6 +6,7 @@ import { writeAudit } from '../lib/audit.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { encrypt } from '../lib/crypto.js';
 import { agentCall, getAgentNode } from '../lib/agent.js';
+import { getSetting } from '../lib/settings.js';
 
 export async function ftpRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Querystring: { account_id?: string } }>('/api/v1/ftp', async (req, reply) => {
@@ -19,12 +20,13 @@ export async function ftpRoutes(app: FastifyInstance): Promise<void> {
     } catch {
       ftpAvailable = false;
     }
+    const publicHost = String((await getSetting<string>('dns.public_ip').catch(() => '')) ?? '').trim();
     return reply.send({
       ok: true,
       data: {
         items: res.rows,
         ftp_available: ftpAvailable,
-        sftp: { host: String(account.ip ?? ''), port: 22, username: account.username, home: account.home_dir },
+        sftp: { host: publicHost || String(account.ip ?? ''), port: 22, username: account.username, home: account.home_dir },
       },
     });
   });

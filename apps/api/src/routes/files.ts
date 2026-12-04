@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { query } from '../db.js';
 import { clientIp, requireRole, resolveAccount } from '../lib/acl.js';
 import { writeAudit } from '../lib/audit.js';
-import { badRequest } from '../lib/errors.js';
+import { badRequest, forbidden } from '../lib/errors.js';
 import { agentCall, agentDownload, agentUpload, getAgentNode } from '../lib/agent.js';
 
 async function context(req: Parameters<typeof resolveAccount>[0], accountId?: string) {
@@ -87,6 +87,8 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
     const actor = requireRole(req, 'admin', 'reseller', 'client');
     const body = z.object({ account_id: z.string().uuid().optional(), path: z.string().min(1).max(4096), permanent: z.boolean().default(false) }).parse(req.body);
     const { account, node } = await context(req, body.account_id);
+    const cleanPath = body.path.replace(/^\/+|\/+$/g, '');
+    if (['etc', 'logs', 'public_html', 'tmp'].includes(cleanPath)) throw forbidden(`${cleanPath} is a protected account directory`);
     const data = await agentCall(node, 'files.delete', { username: account.username, path: body.path, permanent: body.permanent }, { timeoutMs: 60_000 });
     await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: body.permanent ? 'file.delete' : 'file.trash', targetType: 'file', targetId: body.path, accountId: account.id, nodeId: account.node_id });
     return reply.send({ ok: true, data });

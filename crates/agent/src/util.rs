@@ -183,6 +183,7 @@ pub fn validate_shell(shell: &str) -> AgentResult<String> {
         "/bin/dash",
         "/usr/sbin/nologin",
         "/bin/false",
+        "/usr/local/bin/bpanel-sftp",
     ];
     if !allowed.contains(&shell) {
         return Err(AgentError::bad_request(

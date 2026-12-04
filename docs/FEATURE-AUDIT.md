@@ -12,15 +12,15 @@ Legend: **Tested**, **Implemented**, **Partial**, **Integration**, **Not yet**.
 | --- | --- | --- | --- |
 | Dashboard | account/domain/disk/bandwidth/inode/CPU/RAM/process/DB/mail stats | Tested | live metrics + account counters |
 | Dashboard | profile, password, language field, timezone, contact, 2FA, sessions | Implemented | language field is stored; UI translations are not bundled |
-| Files | browse/upload/download/edit/rename/copy/move/delete/trash | Tested | agent path confinement |
+| Files | browse/upload/download/edit/rename/copy/move/delete/trash | Tested | agent path confinement; protected system directories; multi-select bulk trash |
 | Files | ZIP/TAR compress/extract, chmod, search, disk usage | Tested | |
 | Files | image manager/converter/resizer | Not yet | ImageMagick integration not exposed |
-| Files | FTP accounts, FTP connections | Tested | vsftpd; anonymous FTP not enabled |
+| Files | FTP accounts, FTP connections | Tested | vsftpd; anonymous FTP not enabled; SFTP uses public node IP and an SFTP-only shell wrapper |
 | Files | Web Disk / WebDAV | Not yet | no WebDAV server in the panel stack |
 | Files | backup/restore | Tested | account archives, checksum, restore |
 | Domains | primary, addon/parked, subdomain, alias, docroot | Tested | nginx + DNS |
 | Domains | redirects, wildcard aliases, routing | Tested | |
-| Domains | DNS editor A/AAAA/CNAME/MX/TXT/SRV/CAA/DMARC, DNSSEC | Tested | BIND validation |
+| Domains | DNS editor A/AAAA/CNAME/MX/TXT/SRV/CAA/DMARC, DNSSEC | Tested | BIND validation; type-aware fields including SRV priority/weight/port/target and CAA flags/tag/value |
 | Domains | DNS propagation/lookup | Tested | resolver query endpoint |
 | Domains | dynamic DNS | Not yet | |
 | Websites | hosting, PHP versions, PHP INI, PHP-FPM | Tested | per-account pool |
@@ -29,7 +29,7 @@ Legend: **Tested**, **Implemented**, **Partial**, **Integration**, **Not yet**.
 | Websites | site builder, SEO, site-quality monitoring | Not yet | integration boundary |
 | Websites | error pages, MIME, handlers, index files | Tested | nginx includes |
 | Websites | hotlink/leech protection, directory privacy | Tested | |
-| Email | mailboxes, quota, password, webmail | Tested | built-in webmail reads/sends/deletes |
+| Email | mailboxes, quota, password, webmail | Tested | built-in webmail reads/sends/deletes; sent copy appended to the IMAP Sent folder and verified |
 | Email | forwarders, autoresponders, catch-all, routing | Tested | Sieve vacation verified |
 | Email | Sieve filters, spam-to-Junk rule | Tested | requires `X-Spam-Flag` from a spam daemon |
 | Email | mailing lists | Tested | Postfix alias expansion |

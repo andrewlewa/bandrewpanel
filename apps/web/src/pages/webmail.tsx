@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Inbox, Mail, MailOpen, Paperclip, RefreshCw, Send, Trash2 } from 'lucide-react';
+import { Inbox, Loader2, Mail, MailOpen, Paperclip, RefreshCw, Send, Trash2 } from 'lucide-react';
 import { api, apiErrorMessage } from '../lib/api';
 import { relativeTime } from '../lib/utils';
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Textarea } from '../components/ui';
@@ -76,11 +76,14 @@ export function WebmailPage() {
   const send = async () => {
     setBusy(true);
     try {
-      await api('/webmail/send', { json: { mailbox_id: mailboxId, to: compose.to, cc: compose.cc || undefined, subject: compose.subject, text: compose.text } });
+      const result = await api<{ sent: boolean; sent_saved: boolean }>('/webmail/send', { json: { mailbox_id: mailboxId, to: compose.to, cc: compose.cc || undefined, subject: compose.subject, text: compose.text } });
       toast.success('Message sent');
+      if (!result.sent_saved) toast.warning('Sent copy was not saved to the mailbox');
       setComposeOpen(false);
       setCompose({ to: '', cc: '', subject: '', text: '' });
-      await queryClient.invalidateQueries({ queryKey: ['webmail', mailboxId, folder] });
+      setSelectedUid(null);
+      setFolder('Sent');
+      await queryClient.invalidateQueries({ queryKey: ['webmail', mailboxId] });
     } catch (err) { toast.error(apiErrorMessage(err)); } finally { setBusy(false); }
   };
 
@@ -113,7 +116,12 @@ export function WebmailPage() {
             </div>
             <div className="max-h-[600px] divide-y divide-border overflow-y-auto">
               {messages.data?.messages.map((m) => (
-                <button key={m.uid} onClick={() => void open(m.uid)} className={`block w-full px-4 py-3 text-left transition hover:bg-hover ${selectedUid === m.uid ? 'bg-accent-soft/60' : ''}`}>
+                <button
+                  key={m.uid}
+                  onClick={() => void open(m.uid)}
+                  aria-current={selectedUid === m.uid ? 'true' : undefined}
+                  className={`mail-row block w-full px-4 py-3 text-left transition-colors hover:bg-hover ${selectedUid === m.uid ? 'mail-row-selected bg-primary-soft/55 shadow-[inset_0_0_0_1px_rgba(249,115,22,0.28)]' : ''}`}
+                >
                   <div className="flex items-center gap-2">
                     {m.seen ? <MailOpen className="h-3.5 w-3.5 shrink-0 text-muted" /> : <Mail className="h-3.5 w-3.5 shrink-0 text-accent" />}
                     <span className={`min-w-0 flex-1 truncate text-[12px] ${m.seen ? '' : 'font-semibold'}`}>{m.subject}</span>
@@ -128,7 +136,11 @@ export function WebmailPage() {
           </Card>
 
           <Card className="flex min-h-[560px] min-w-0 flex-col">
-            {selectedUid && message.data ? (
+            {selectedUid && message.isLoading ? (
+              <div className="grid flex-1 place-items-center px-5 py-16 text-center">
+                <div><Loader2 className="mx-auto mb-3 h-6 w-6 animate-spin text-muted-soft" /><p className="text-xs text-muted">Loading message…</p></div>
+              </div>
+            ) : selectedUid && message.data ? (
               <>
                 <div className="flex items-start gap-3 border-b border-border px-5 py-4">
                   <div className="min-w-0 flex-1">

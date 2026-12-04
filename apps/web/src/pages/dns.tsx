@@ -189,21 +189,87 @@ export function DnsPage() {
   );
 }
 
+interface RecordDraft {
+  name: string;
+  type: string;
+  content: string;
+  ttl: string;
+  priority: string;
+  srvPriority: string;
+  srvWeight: string;
+  srvPort: string;
+  srvTarget: string;
+  caaFlags: string;
+  caaTag: string;
+  caaValue: string;
+}
+
+function parseSrv(content: string): Pick<RecordDraft, 'srvPriority' | 'srvWeight' | 'srvPort' | 'srvTarget'> | null {
+  const parts = content.trim().split(/\s+/);
+  if (parts.length !== 4 || parts.slice(0, 3).some((part) => !/^\d+$/.test(part))) return null;
+  return { srvPriority: parts[0]!, srvWeight: parts[1]!, srvPort: parts[2]!, srvTarget: parts[3]! };
+}
+
+function parseCaa(content: string): Pick<RecordDraft, 'caaFlags' | 'caaTag' | 'caaValue'> | null {
+  const match = content.trim().match(/^(\d+)\s+([a-z]+)\s+"?([^"]*)"?$/i);
+  if (!match) return null;
+  return { caaFlags: match[1]!, caaTag: match[2]!.toLowerCase(), caaValue: match[3]! };
+}
+
+function draftFor(record?: Record): RecordDraft {
+  const srv = record?.type === 'SRV' ? parseSrv(record.content) : null;
+  const caa = record?.type === 'CAA' ? parseCaa(record.content) : null;
+  return {
+    name: record?.name ?? '@',
+    type: record?.type ?? 'A',
+    content: record?.content ?? '',
+    ttl: String(record?.ttl ?? 14400),
+    priority: String(record?.priority ?? 10),
+    srvPriority: srv?.srvPriority ?? '0',
+    srvWeight: srv?.srvWeight ?? '0',
+    srvPort: srv?.srvPort ?? '443',
+    srvTarget: srv?.srvTarget ?? '',
+    caaFlags: caa?.caaFlags ?? '0',
+    caaTag: caa?.caaTag ?? 'issue',
+    caaValue: caa?.caaValue ?? '',
+  };
+}
+
+function draftContent(form: RecordDraft): string {
+  if (form.type === 'SRV') return `${form.srvPriority.trim()} ${form.srvWeight.trim()} ${form.srvPort.trim()} ${form.srvTarget.trim()}`;
+  if (form.type === 'CAA') return `${form.caaFlags.trim()} ${form.caaTag} "${form.caaValue.trim().replace(/"/g, '')}"`;
+  return form.content.trim();
+}
+
 function RecordModal({ open, onOpenChange, zoneId, record, onSaved }: { open: boolean; onOpenChange: (v: boolean) => void; zoneId: string; record?: Record; onSaved: () => void }) {
-  const [form, setForm] = useState({ name: record?.name ?? '@', type: record?.type ?? 'A', content: record?.content ?? '', ttl: record?.ttl ?? 14400, priority: record?.priority ?? 10 });
+  const [form, setForm] = useState<RecordDraft>(() => draftFor(record));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) setForm({ name: record?.name ?? '@', type: record?.type ?? 'A', content: record?.content ?? '', ttl: record?.ttl ?? 14400, priority: record?.priority ?? 10 });
+    if (open) setForm(draftFor(record));
   }, [open, record]);
+
+  const isSrv = form.type === 'SRV';
+  const isCaa = form.type === 'CAA';
+  const content = draftContent(form);
+  const canSubmit = Boolean(form.name.trim() && content && (!isSrv || (form.srvTarget.trim() && form.srvPort.trim())) && (!isCaa || form.caaValue.trim()));
 
   const submit = async () => {
     setBusy(true);
     setError(null);
     try {
-      if (record) await api(`/dns/records/${record.id}`, { method: 'PATCH', json: form });
-      else await api(`/dns/zones/${zoneId}/records`, { json: form });
+      const payload: { [key: string]: unknown } = {
+        name: form.name.trim(),
+        type: form.type,
+        content,
+        ttl: Number(form.ttl) || 14400,
+        enabled: true,
+      };
+      if (form.type === 'MX') payload.priority = Number(form.priority) || 10;
+      if (isSrv) payload.priority = Number(form.srvPriority) || 0;
+      if (record) await api(`/dns/records/${record.id}`, { method: 'PATCH', json: payload });
+      else await api(`/dns/zones/${zoneId}/records`, { json: payload });
       toast.success(record ? 'Record updated' : 'Record added');
       onSaved();
     } catch (err) {
@@ -213,25 +279,61 @@ function RecordModal({ open, onOpenChange, zoneId, record, onSaved }: { open: bo
     }
   };
 
+  const contentHint = {
+    A: 'IPv4 address, for example 192.0.2.10',
+    AAAA: 'IPv6 address, for example 2001:db8::10',
+    CNAME: 'Target hostname',
+    MX: 'Mail server hostname',
+    TXT: 'Text value, for example v=spf1 a mx ~all',
+    NS: 'Nameserver hostname',
+    PTR: 'Target hostname',
+  }[form.type] ?? 'Record target';
+
   return (
-    <Modal open={open} onOpenChange={onOpenChange} title={record ? 'Edit DNS record' : 'Add DNS record'} description="Changes are written to the zone file and BIND is reloaded." footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button loading={busy} onClick={() => void submit()} disabled={!form.content} icon={<Check className="h-4 w-4" />}>{record ? 'Save record' : 'Add record'}</Button></>}>
+    <Modal open={open} onOpenChange={onOpenChange} title={record ? 'Edit DNS record' : 'Add DNS record'} description="Changes are written to the zone file and BIND is reloaded." footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button loading={busy} onClick={() => void submit()} disabled={!canSubmit} icon={<Check className="h-4 w-4" />}>{record ? 'Save record' : 'Add record'}</Button></>}>
       <div className="space-y-4">
         {error && <div className="rounded-lg border border-danger/25 bg-danger-soft px-3 py-2 text-[12px] text-danger">{error}</div>}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Name" hint="Use @ for the zone apex, * for wildcard."><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="font-mono" /></Field>
+          <Field label="Name" hint={isSrv ? 'Service name, for example _sip._tcp' : 'Use @ for the zone apex, * for wildcard.'}><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="font-mono" /></Field>
           <Field label="Type">
             <Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
               {['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'SRV', 'CAA', 'NS', 'PTR'].map((t) => <option key={t} value={t}>{t}</option>)}
             </Select>
           </Field>
         </div>
-        <Field label="Content" hint={form.type === 'A' ? 'IPv4 address' : form.type === 'AAAA' ? 'IPv6 address' : form.type === 'MX' ? 'Mail hostname' : form.type === 'TXT' ? 'Text value (no quotes)' : 'Record target'} required>
-          <Input value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="font-mono text-[12px]" />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="TTL (seconds)"><Input type="number" value={form.ttl} onChange={(e) => setForm({ ...form, ttl: Number(e.target.value) })} /></Field>
-          <Field label="Priority" hint="Used by MX records."><Input type="number" value={form.priority} onChange={(e) => setForm({ ...form, priority: Number(e.target.value) })} disabled={form.type !== 'MX'} /></Field>
-        </div>
+
+        {isSrv ? (
+          <>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Priority" hint="Lower values are tried first."><Input type="number" min={0} max={65535} value={form.srvPriority} onChange={(e) => setForm({ ...form, srvPriority: e.target.value })} /></Field>
+              <Field label="Weight" hint="Relative weight among same priority."><Input type="number" min={0} max={65535} value={form.srvWeight} onChange={(e) => setForm({ ...form, srvWeight: e.target.value })} /></Field>
+              <Field label="Port" hint="Service port, for example 5060." required><Input type="number" min={1} max={65535} value={form.srvPort} onChange={(e) => setForm({ ...form, srvPort: e.target.value })} /></Field>
+            </div>
+            <Field label="Target" hint="Hostname that provides the service." required><Input value={form.srvTarget} onChange={(e) => setForm({ ...form, srvTarget: e.target.value })} className="font-mono text-[12px]" placeholder="sip.example.com" /></Field>
+            <Field label="TTL (seconds)"><Input type="number" min={60} max={604800} value={form.ttl} onChange={(e) => setForm({ ...form, ttl: e.target.value })} /></Field>
+          </>
+        ) : isCaa ? (
+          <>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Flags"><Select value={form.caaFlags} onChange={(e) => setForm({ ...form, caaFlags: e.target.value })}><option value="0">0 · non-critical</option><option value="128">128 · critical</option></Select></Field>
+              <Field label="Tag">
+                <Select value={form.caaTag} onChange={(e) => setForm({ ...form, caaTag: e.target.value })}>
+                  {['issue', 'issuewild', 'iodef'].map((tag) => <option key={tag} value={tag}>{tag}</option>)}
+                </Select>
+              </Field>
+              <Field label="TTL (seconds)"><Input type="number" min={60} max={604800} value={form.ttl} onChange={(e) => setForm({ ...form, ttl: e.target.value })} /></Field>
+            </div>
+            <Field label="Value" hint="Certificate authority or reporting address." required><Input value={form.caaValue} onChange={(e) => setForm({ ...form, caaValue: e.target.value })} className="font-mono text-[12px]" placeholder="letsencrypt.org" /></Field>
+          </>
+        ) : (
+          <>
+            <Field label="Content" hint={contentHint} required><Input value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="font-mono text-[12px]" /></Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="TTL (seconds)"><Input type="number" min={60} max={604800} value={form.ttl} onChange={(e) => setForm({ ...form, ttl: e.target.value })} /></Field>
+              <Field label="Priority" hint="Used by MX records."><Input type="number" min={0} max={65535} value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} disabled={form.type !== 'MX'} /></Field>
+            </div>
+          </>
+        )}
       </div>
     </Modal>
   );

@@ -179,6 +179,25 @@ body {
   animation: fade-up 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes mail-row-select {
+  from {
+    transform: scale(0.992);
+    background-color: color-mix(in srgb, var(--primary) 18%, transparent);
+  }
+  to {
+    transform: scale(1);
+    background-color: color-mix(in srgb, var(--primary) 10%, transparent);
+  }
+}
+.mail-row-selected {
+  animation: mail-row-select 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mail-row-selected {
+    animation: none;
+  }
+}
+
 @keyframes shimmer {
   100% {
     transform: translateX(100%);

@@ -12,6 +12,18 @@ use crate::AppState;
 const MAX_READ_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_WRITE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_UPLOAD_BYTES: usize = 512 * 1024 * 1024;
+const PROTECTED_ACCOUNT_DIRS: &[&str] = &["etc", "logs", "public_html", "tmp"];
+
+fn protected_account_dir(home: &Path, target: &Path) -> Option<&'static str> {
+    if target.parent() != Some(home) {
+        return None;
+    }
+    let name = target.file_name()?.to_str()?;
+    PROTECTED_ACCOUNT_DIRS
+        .iter()
+        .copied()
+        .find(|protected| *protected == name)
+}
 
 fn owner_names(uid: u32, gid: u32) -> (String, String) {
     let passwd = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
@@ -335,6 +347,11 @@ pub async fn rename(state: &AppState, params: Value) -> AgentResult<Value> {
             "The home directory cannot be renamed",
         ));
     }
+    if let Some(protected) = protected_account_dir(&home, &src) {
+        return Err(AgentError::forbidden(format!(
+            "{protected} is a protected account directory"
+        )));
+    }
     let dst = util::resolve_for_write(&home, &to).await?;
     if dst.exists() {
         return Err(AgentError::conflict("The destination already exists"));
@@ -411,6 +428,11 @@ pub async fn delete(state: &AppState, params: Value) -> AgentResult<Value> {
         return Err(AgentError::forbidden(
             "The home directory cannot be deleted",
         ));
+    }
+    if let Some(protected) = protected_account_dir(&home, &target) {
+        return Err(AgentError::forbidden(format!(
+            "{protected} is a protected account directory"
+        )));
     }
     let permanent = params
         .get("permanent")

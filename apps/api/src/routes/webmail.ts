@@ -183,6 +183,15 @@ export async function webmailRoutes(app: FastifyInstance): Promise<void> {
     const box = await mailboxContext(req, body.mailbox_id);
     const to = Array.isArray(body.to) ? body.to : [body.to];
     const cc = body.cc ? body.cc.split(',').map((v) => v.trim()).filter(Boolean) : [];
+
+    // Compose the exact MIME message once, then send that raw message over
+    // SMTP and append the same bytes to the Sent mailbox.
+    const mail = { from: box.email, to, cc, subject: body.subject, text: body.text, html: body.html };
+    const composer = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'unix' });
+    const composed = await composer.sendMail(mail);
+    composer.close();
+    const raw = Buffer.isBuffer(composed.message) ? composed.message : Buffer.from(String(composed.message));
+
     let transport = nodemailer.createTransport({
       host: box.address,
       port: 587,
@@ -193,19 +202,40 @@ export async function webmailRoutes(app: FastifyInstance): Promise<void> {
       socketTimeout: 30_000,
     });
     try {
-      await transport.sendMail({ from: box.email, to, cc, subject: body.subject, text: body.text, html: body.html });
+      await transport.sendMail({ envelope: { from: box.email, to, cc }, raw });
     } catch (first) {
+      transport.close();
       transport = nodemailer.createTransport({ host: box.address, port: 25, secure: false, ignoreTLS: true, connectionTimeout: 10_000, socketTimeout: 30_000 });
       try {
-        await transport.sendMail({ from: box.email, to, cc, subject: body.subject, text: body.text, html: body.html });
+        await transport.sendMail({ envelope: { from: box.email, to, cc }, raw });
       } catch {
         throw first;
       }
     } finally {
       transport.close();
     }
-    await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'webmail.send', targetType: 'mail_account', targetId: box.id, accountId: box.account_id, nodeId: box.node_id, metadata: { to: to.length } });
-    return reply.send({ ok: true, data: { sent: true } });
+
+    let sentSaved = false;
+    try {
+      await withImap(box, async (client) => {
+        const folders = (await client.list()) as unknown as Array<{ path: string; specialUse?: string }>;
+        const sentFolder = folders.find((entry) => entry.specialUse === '\\Sent')
+          ?? folders.find((entry) => /(^|[./])sent($|[./])/i.test(entry.path));
+        const folder = sentFolder?.path ?? 'Sent';
+        try {
+          await client.append(folder, raw, ['\\Seen']);
+        } catch {
+          await client.mailboxCreate(folder);
+          await client.append(folder, raw, ['\\Seen']);
+        }
+      });
+      sentSaved = true;
+    } catch (err) {
+      req.log.warn({ err, mailbox: box.email }, 'mail sent but Sent folder append failed');
+    }
+
+    await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'webmail.send', targetType: 'mail_account', targetId: box.id, accountId: box.account_id, nodeId: box.node_id, metadata: { to: to.length, sent_saved: sentSaved } });
+    return reply.send({ ok: true, data: { sent: true, sent_saved: sentSaved } });
   });
 
   app.post<{ Params: { uid: string }; Querystring: { mailbox_id: string; folder?: string } }>('/api/v1/webmail/messages/:uid/read', async (req, reply) => {

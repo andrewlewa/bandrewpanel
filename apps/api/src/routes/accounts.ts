@@ -167,7 +167,7 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
       const accountRes = await client.query<{ id: string }>(
         `INSERT INTO accounts (user_id, reseller_id, node_id, package_id, username, domain, home_dir, status, ip, php_version, notes)
          VALUES ($1,$2,$3,$4,$5,$6,$7,'pending',$8,$9,$10) RETURNING id`,
-        [userId, resellerId, node.id, body.package_id, body.username, body.domain, home, node.address, body.php_version ?? null, null],
+        [userId, resellerId, node.id, body.package_id, body.username, body.domain, home, publicDnsAddress, body.php_version ?? null, null],
       );
       const accountId = accountRes.rows[0]!.id;
       const docroot = `${home}/public_html`;

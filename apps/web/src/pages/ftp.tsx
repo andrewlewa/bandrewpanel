@@ -70,7 +70,7 @@ export function FtpPage() {
             <CardHeader action={<FileKey2 className="h-4 w-4 text-muted" />}><CardTitle subtitle="Recommended over plain FTP">SFTP access</CardTitle></CardHeader>
             <CardBody className="space-y-2 text-[12px]">
               <div className="flex justify-between gap-3"><span className="text-muted">Host</span><span className="font-mono">{data.data?.sftp.host || '—'}</span></div>
-              <div className="flex justify-between gap-3"><span className="text-muted">Port</span><span className="font-mono">22</span></div>
+              <div className="flex justify-between gap-3"><span className="text-muted">Port</span><span className="font-mono">{data.data?.sftp.port ?? 22}</span></div>
               <div className="flex justify-between gap-3"><span className="text-muted">Username</span><span className="font-mono">{data.data?.sftp.username ?? selected?.username}</span></div>
               <div className="flex justify-between gap-3"><span className="text-muted">Home</span><span className="truncate font-mono text-[10px]">{data.data?.sftp.home || '—'}</span></div>
               <p className="pt-2 text-[11px] text-muted">SFTP uses the system account password. Prefer SSH keys from the Security page.</p>
