@@ -54,7 +54,7 @@ Legend: **Tested**, **Implemented**, **Partial**, **Integration**, **Not yet**.
 | --- | --- | --- | --- |
 | Server | overview, CPU/RAM/disk/network, services, processes, logs, reboot | Tested | agent metrics and systemd |
 | Accounts | create/terminate/suspend/unsuspend, package/quota/password | Tested | per-account lock + reprovision |
-| Accounts | bulk email, forced password change, migration | Partial | forced change supported by bootstrap flag; bulk/migration not yet |
+| Accounts | bulk email, forced password change, migration | Partial | bulk suspend/unsuspend/terminate and selection UI tested; bulk email/import/migration not yet |
 | Packages | CRUD, resource limits, feature lists, PHP versions | Tested | |
 | Resellers | create, ownership, ACL, limits | Partial | API/table complete; dedicated advanced UI limited |
 | DNS | zones/records, DNSSEC, templates | Partial | templates table; cluster/sync not yet |
