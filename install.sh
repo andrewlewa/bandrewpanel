@@ -135,7 +135,7 @@ if [[ "$MAIL_AV" == "1" ]]; then
   if DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends clamav clamav-daemon clamav-milter; then
     systemctl enable --now clamav-freshclam >/dev/null 2>&1 || true
     for _ in $(seq 1 36); do
-      [[ -f /var/lib/clamav/daily.cvd ]] && break
+      compgen -G '/var/lib/clamav/daily.*' >/dev/null && break
       sleep 5
     done
     install -d -o clamav -g clamav -m 0755 /var/spool/postfix/clamav
