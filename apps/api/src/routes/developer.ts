@@ -1,9 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { query } from '../db.js';
-import { clientIp, requireRole, resolveAccount } from '../lib/acl.js';
+import { clientIp, requireRole, requireScope, resolveAccount } from '../lib/acl.js';
 import { writeAudit } from '../lib/audit.js';
-import { badRequest, notFound } from '../lib/errors.js';
+import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { agentCall, getAgentNode } from '../lib/agent.js';
 
 type RepoRow = { id: string; account_id: string; name: string; path: string; remote_url: string; branch: string; deploy: boolean; node_id: string; username: string; home_dir: string };
@@ -87,8 +87,13 @@ export async function developerRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<{ Body: { account_id?: string; command: string; cwd?: string } }>('/api/v1/terminal/exec', async (req, reply) => {
     const actor = requireRole(req, 'admin', 'reseller', 'client');
+    requireScope(req, 'shell.exec');
     const body = z.object({ account_id: z.string().uuid().optional(), command: z.string().min(1).max(4000), cwd: z.string().max(300).optional() }).parse(req.body);
     const account = await resolveAccount(req, body.account_id);
+    if (actor.role !== 'admin') {
+      const pkg = await query<{ shell_access: boolean }>('SELECT shell_access FROM packages WHERE id = $1', [account.package_id]);
+      if (!pkg.rows[0]?.shell_access) throw forbidden('Shell access is not enabled for this account package');
+    }
     const node = await getAgentNode(account.node_id);
     const result = await agentCall<{ exit_code: number; stdout: string; stderr: string }>(node, 'system.exec', { username: account.username, command: body.command, cwd: body.cwd }, { timeoutMs: 45_000 });
     await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'account.exec', targetType: 'account', targetId: account.id, accountId: account.id, nodeId: account.node_id, metadata: { command: body.command.slice(0, 500), exit_code: result.exit_code } });
@@ -97,6 +102,7 @@ export async function developerRoutes(app: FastifyInstance): Promise<void> {
 
   app.get<{ Querystring: { account_id?: string } }>('/api/v1/terminal', async (req, reply) => {
     const account = await resolveAccount(req, req.query.account_id);
-    return reply.send({ ok: true, data: { ssh: { host: account.ip ?? null, port: 22, username: account.username, home: account.home_dir }, note: 'SSH access depends on the node firewall and shell policy.' } });
+    const pkg = await query<{ shell_access: boolean }>('SELECT shell_access FROM packages WHERE id = $1', [account.package_id]);
+    return reply.send({ ok: true, data: { ssh: { host: account.ip ?? null, port: 22, username: account.username, home: account.home_dir }, shell_access: Boolean(pkg.rows[0]?.shell_access), note: 'SSH access depends on the node firewall and shell policy.' } });
   });
 }

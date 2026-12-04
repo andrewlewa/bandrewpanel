@@ -33,7 +33,7 @@ Legend: **Tested**, **Implemented**, **Partial**, **Integration**, **Not yet**.
 | Email | forwarders, autoresponders, catch-all, routing | Tested | Sieve vacation verified |
 | Email | Sieve filters, spam-to-Junk rule | Tested | requires `X-Spam-Flag` from a spam daemon |
 | Email | mailing lists | Tested | Postfix alias expansion |
-| Email | SPF/DKIM/DMARC, deliverability | Tested | DNS records + DKIM |
+| Email | SPF/DKIM/DMARC, deliverability | Tested | DNS records + DKIM; inbound ClamAV rejection |
 | Email | global filters, PGP, archiving, importers, CalDAV/CardDAV | Not yet | integration boundary |
 | Email | queue, disk usage, trace | Implemented | admin queue |
 | Databases | PostgreSQL/MariaDB create/delete/password/dump/optimize | Tested | |
@@ -44,7 +44,7 @@ Legend: **Tested**, **Implemented**, **Partial**, **Integration**, **Not yet**.
 | SSL | Let's Encrypt, self-signed, install, renewal, force HTTPS | Tested | auto-renew scheduler |
 | SSL | CSR/private-key UI | Not yet | custom cert install exists |
 | Security | IP blocker, 2FA, API tokens, SSH keys, audit | Tested | |
-| Security | ModSecurity, ClamAV, password-protected dirs | Partial | scan hook; WAF/malware daemon not bundled |
+| Security | ClamAV mail milter, password-protected dirs | Tested | EICAR rejected before queue; ModSecurity/WAF not bundled |
 | Statistics | bandwidth, raw logs, errors, resource history | Implemented | AWStats/Analog not bundled |
 | Advanced | cron, DNS track, MIME, indexes, API shell | Implemented | |
 
@@ -63,7 +63,7 @@ Legend: **Tested**, **Implemented**, **Partial**, **Integration**, **Not yet**.
 | Web server | nginx vhosts, PHP-FPM, logs | Tested | module UI not yet |
 | Database server | config/users/remote/repair | Partial | DB-level operations; server config editor not yet |
 | Backup | schedules, retention, destinations, account restore | Tested | full-server backup not yet |
-| Security | brute force, firewall, policies, advisor | Partial | WAF rules/ClamAV are integrations |
+| Security | brute force, firewall, policies, advisor | Partial | WAF rules not bundled; ClamAV mail scanning available |
 | Server config | hostname, nameservers, time, services | Partial | resolver UI not yet |
 | Software | APT, OS updates, PHP install | Tested | |
 | Maintenance | reboot, process/disk/log, queue | Tested | |
@@ -83,6 +83,13 @@ Legend: **Tested**, **Implemented**, **Partial**, **Integration**, **Not yet**.
 - Ubuntu 24.04 VPS lifecycle: account provision, DNS TXT via BIND, FTP
   login/listing, MariaDB create/drop, cron execution, backup checksum, and
   clean termination (user, home, pool, zone, vmail, database, crontab).
+- ClamAV Milter rejected an EICAR attachment at SMTP; a clean message was
+  delivered and read over IMAPS afterward.
+- Webmail server-side HTML sanitizer removed scripts, iframes, event handlers
+  and `javascript:` hrefs while preserving safe body markup.
+- Command runner: package `shell_access=false` returned 403, missing CSRF
+  returned 403, symlink and lexical `..` cwd escapes were rejected, and a
+  files-only API token could not call accounts/terminal/token endpoints.
 - Webmail list/read/send/delete through Dovecot IMAPS and Postfix submission.
 - FTP login and directory listing; WordPress install/login page; Git clone.
 - DNSSEC toggle, database create/grant, SSL issuance/renewal.
@@ -100,7 +107,7 @@ These are not cosmetic; they must be resolved before calling the inventory
 3. WordPress staging/clone and a broader application catalog.
 4. Full-server backup and restore verification.
 5. phpMyAdmin/phpPgAdmin or an equivalent SQL console.
-6. ModSecurity/WAF rule management, ClamAV packaging, WebDAV/Web Disk.
+6. ModSecurity/WAF rule management and WebDAV/Web Disk.
 7. Reseller-facing advanced ACL UI and bulk account operations.
 8. PHP extension manager, Composer/Perl helpers, image tools.
 9. Formal external penetration test and load test.

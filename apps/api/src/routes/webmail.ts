@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ImapFlow } from 'imapflow';
 import nodemailer from 'nodemailer';
 import { simpleParser } from 'mailparser';
+import sanitizeHtml from 'sanitize-html';
 import { query } from '../db.js';
 import { clientIp, requireRole, resolveAccount } from '../lib/acl.js';
 import { writeAudit } from '../lib/audit.js';
@@ -19,6 +20,43 @@ interface MailboxContext {
 }
 
 const folderSchema = z.string().trim().max(120).regex(/^[A-Za-z0-9 ._\/-]+$/, 'Invalid mailbox folder');
+
+function sanitizeMessageHtml(html: string): string {
+  return sanitizeHtml(html, {
+    allowedTags: [
+      'a', 'b', 'strong', 'i', 'em', 'u', 's', 'p', 'br', 'div', 'span',
+      'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+      'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'colgroup', 'col',
+      'img', 'hr', 'font', 'center', 'small', 'sub', 'sup', 'dl', 'dt', 'dd',
+    ],
+    allowedAttributes: {
+      a: ['href', 'title', 'name'],
+      img: ['src', 'alt', 'title', 'width', 'height'],
+      td: ['colspan', 'rowspan', 'align', 'valign'],
+      th: ['colspan', 'rowspan', 'align', 'valign'],
+      table: ['border', 'cellpadding', 'cellspacing', 'width'],
+      font: ['color', 'face', 'size'],
+      '*': ['dir', 'lang'],
+    },
+    allowedSchemes: ['http', 'https', 'mailto', 'cid'],
+    allowedSchemesByTag: { img: ['http', 'https', 'cid'] },
+    transformTags: {
+      a: (tagName, attribs) => ({
+        tagName,
+        attribs: { ...attribs, rel: 'noopener noreferrer', target: '_blank' },
+      }),
+      img: (tagName, attribs) => {
+        const src = attribs.src ?? '';
+        // Relative image URLs would hit the panel origin with the user's
+        // session cookies; remote mail images should be absolute or cid.
+        if (src && !/^(https?:|cid:)/i.test(src)) delete attribs.src;
+        return { tagName, attribs };
+      },
+    },
+    disallowedTagsMode: 'discard',
+    enforceHtmlBoundary: true,
+  });
+}
 
 async function mailboxContext(req: Parameters<typeof resolveAccount>[0], id: string): Promise<MailboxContext> {
   const res = await query<{ id: string; email: string; password_enc: string; account_id: string; node_id: string; address: string }>(
@@ -121,7 +159,10 @@ export async function webmailRoutes(app: FastifyInstance): Promise<void> {
         cc: parsed.cc ? (Array.isArray(parsed.cc) ? parsed.cc.map((t) => t.text).join(', ') : parsed.cc.text) : '',
         date: parsed.date ? parsed.date.toISOString() : null,
         text: (parsed.text ?? '').slice(0, 250_000),
-        html: typeof parsed.html === 'string' ? parsed.html.slice(0, 400_000) : null,
+        html: typeof parsed.html === 'string'
+          ? sanitizeMessageHtml(parsed.html).slice(0, 400_000)
+          : null,
+        html_sanitized: typeof parsed.html === 'string',
         attachments: parsed.attachments.map((a) => ({ filename: a.filename ?? 'attachment', size: a.size, contentType: a.contentType })),
       };
     });

@@ -83,9 +83,17 @@ export async function resolveAccount(req: FastifyRequest, requested?: string | n
   return res.rows[0];
 }
 
+export function requireScope(req: FastifyRequest, scope: string): AuthContext {
+  const a = auth(req);
+  if (a.via === 'token' && !a.scopes.includes('*') && !a.scopes.includes(scope)) {
+    throw forbidden(`This API token does not have the ${scope} scope`);
+  }
+  return a;
+}
+
 export function clientIp(req: FastifyRequest): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string') return forwarded.split(',')[0]!.trim();
+  // nginx overwrites X-Forwarded-For with the socket peer address. Prefer the
+  // proxy-aware address computed by Fastify over a client-supplied header.
   return req.ip;
 }
 

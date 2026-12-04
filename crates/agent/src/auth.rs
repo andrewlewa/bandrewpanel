@@ -64,6 +64,23 @@ pub fn verify(state: &Arc<AppState>, headers: &HeaderMap, body: &[u8]) -> Result
         ));
     }
 
+    let body_hash = hex::encode(Sha256::digest(body));
+    let message = format!("{node}\n{timestamp}\n{nonce}\n{body_hash}");
+    let mut mac = HmacSha256::new_from_slice(state.config.secret.as_bytes())
+        .map_err(|_| AgentError::internal("invalid signing key"))?;
+    mac.update(message.as_bytes());
+    let expected = hex::encode(mac.finalize().into_bytes());
+
+    if expected.as_bytes().ct_eq(signature.as_bytes()).unwrap_u8() != 1 {
+        return Err(AgentError::new(
+            401,
+            "unauthenticated",
+            "Signature verification failed",
+        ));
+    }
+
+    // Only authenticated requests may consume nonce cache entries. Otherwise
+    // an unauthenticated client can fill the cache and cause churn.
     {
         let mut seen = state
             .nonces
@@ -82,19 +99,5 @@ pub fn verify(state: &Arc<AppState>, headers: &HeaderMap, body: &[u8]) -> Result
         seen.insert(nonce.clone(), now);
     }
 
-    let body_hash = hex::encode(Sha256::digest(body));
-    let message = format!("{node}\n{timestamp}\n{nonce}\n{body_hash}");
-    let mut mac = HmacSha256::new_from_slice(state.config.secret.as_bytes())
-        .map_err(|_| AgentError::internal("invalid signing key"))?;
-    mac.update(message.as_bytes());
-    let expected = hex::encode(mac.finalize().into_bytes());
-
-    if expected.as_bytes().ct_eq(signature.as_bytes()).unwrap_u8() != 1 {
-        return Err(AgentError::new(
-            401,
-            "unauthenticated",
-            "Signature verification failed",
-        ));
-    }
     Ok(())
 }

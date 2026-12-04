@@ -27,6 +27,16 @@ ssh root@server \
    BPANEL_ADMIN_EMAIL=you@example.com bash /root/bpanel-src/install.sh'
 ```
 
+The interactive installer asks whether to install two optional components:
+
+- **WP-CLI** for WordPress management (`BPANEL_INSTALL_WP_CLI=1` to pre-answer yes)
+- **ClamAV inbound mail scanning** (`BPANEL_MAIL_AV=1` to pre-answer yes)
+
+ClamAV needs roughly 700 MB of RAM and downloads its signature database during
+installation. On a 1 GB pilot host leave it off until the host is upgraded.
+When enabled, infected messages are rejected at the Milter boundary, before
+Dovecot stores them.
+
 If the repository is public, the one-line form also works:
 
 ```bash

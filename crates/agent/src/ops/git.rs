@@ -1,3 +1,4 @@
+use std::net::IpAddr;
 use std::path::Path;
 
 use serde_json::{json, Value};
@@ -30,6 +31,93 @@ fn validate_remote(value: &str) -> AgentResult<String> {
         ));
     }
     Ok(remote.to_string())
+}
+
+fn remote_host(remote: &str) -> Option<String> {
+    let authority = if let Some(rest) = remote.strip_prefix("git@") {
+        rest.split(':').next()?
+    } else {
+        remote.split("://").nth(1)?.split('/').next()?
+    };
+    let authority = authority.rsplit('@').next().unwrap_or(authority);
+    if let Some(rest) = authority.strip_prefix('[') {
+        return rest.split(']').next().map(|value| value.to_string());
+    }
+    authority
+        .split(':')
+        .next()
+        .filter(|value| !value.is_empty())
+        .map(|value| value.to_string())
+}
+
+fn private_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
+            ip.is_private()
+                || ip.is_loopback()
+                || ip.is_link_local()
+                || ip.is_unspecified()
+                || ip.is_multicast()
+                || ip.is_broadcast()
+        }
+        IpAddr::V6(ip) => {
+            ip.is_loopback()
+                || ip.is_unspecified()
+                || ip.is_multicast()
+                || (ip.segments()[0] & 0xfe00) == 0xfc00
+                || (ip.segments()[0] & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+async fn ensure_public_remote(remote: &str) -> AgentResult<()> {
+    let host = remote_host(remote).ok_or_else(|| {
+        AgentError::bad_request("invalid_remote", "Git remote host could not be determined")
+    })?;
+    let lower = host.to_ascii_lowercase();
+    if lower == "localhost"
+        || lower.ends_with(".localhost")
+        || lower.ends_with(".local")
+        || lower.ends_with(".internal")
+        || lower.ends_with(".home.arpa")
+        || lower == "metadata.google.internal"
+    {
+        return Err(AgentError::bad_request(
+            "private_remote",
+            "Git remote must resolve to a public host",
+        ));
+    }
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        if private_ip(ip) {
+            return Err(AgentError::bad_request(
+                "private_remote",
+                "Git remote must resolve to a public host",
+            ));
+        }
+        return Ok(());
+    }
+    let addresses = tokio::net::lookup_host((host.as_str(), 443u16))
+        .await
+        .map_err(|_| {
+            AgentError::bad_request("invalid_remote", "Git remote host could not be resolved")
+        })?;
+    let mut any = false;
+    for address in addresses {
+        any = true;
+        if private_ip(address.ip()) {
+            return Err(AgentError::bad_request(
+                "private_remote",
+                "Git remote must resolve to a public host",
+            ));
+        }
+    }
+    if !any {
+        return Err(AgentError::bad_request(
+            "invalid_remote",
+            "Git remote host could not be resolved",
+        ));
+    }
+    Ok(())
 }
 
 fn validate_branch(value: &str) -> AgentResult<String> {
@@ -96,6 +184,7 @@ pub async fn clone(state: &AppState, params: Value) -> AgentResult<Value> {
     }
     let username = util::validate_username(&util::str_param(&params, "username")?)?;
     let remote = validate_remote(&util::str_param(&params, "remote")?)?;
+    ensure_public_remote(&remote).await?;
     let branch = validate_branch(
         params
             .get("branch")
@@ -303,6 +392,9 @@ pub async fn exec(state: &AppState, params: Value) -> AgentResult<Value> {
         ));
     }
     let home = state.config.home_root.join(&username);
+    let home_real = tokio::fs::canonicalize(&home)
+        .await
+        .map_err(|_| AgentError::not_found("Account home directory does not exist"))?;
     let cwd = match params.get("cwd").and_then(|v| v.as_str()) {
         Some(raw) if !raw.trim().is_empty() => {
             let path = util::normalize_docroot(state, &username, raw)?;
@@ -322,6 +414,18 @@ pub async fn exec(state: &AppState, params: Value) -> AgentResult<Value> {
             "Working directory does not exist",
         ));
     }
+    // Resolve symlinks before handing the path to the shell. A lexical prefix
+    // check alone lets a symlink inside the home point outside it.
+    let cwd_real = tokio::fs::canonicalize(&cwd).await.map_err(|_| {
+        AgentError::bad_request("invalid_cwd", "Working directory cannot be resolved")
+    })?;
+    if !cwd_real.starts_with(&home_real) {
+        return Err(AgentError::bad_request(
+            "invalid_cwd",
+            "Working directory must resolve inside the account home",
+        ));
+    }
+    let cwd = cwd_real.to_string_lossy().to_string();
     let workdir = cwd.replace('\'', "'\\''");
     let wrapped = format!("cd '{workdir}' && {command}");
     let out = util::run(

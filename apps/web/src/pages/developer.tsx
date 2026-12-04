@@ -74,7 +74,14 @@ function TerminalPanel({ accountId, username }: { accountId: string; username: s
   const [cwd, setCwd] = useState('');
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<Array<{ command: string; stdout: string; stderr: string; code: number }>>([]);
+  const access = useQuery({
+    queryKey: ['terminal-access', accountId],
+    queryFn: () => api<{ shell_access: boolean }>('/terminal', { query: { account_id: accountId } }),
+    enabled: Boolean(accountId),
+  });
+  const disabled = access.data?.shell_access === false;
   const run = async () => {
+    if (disabled) return;
     setBusy(true);
     try {
       const res = await api<{ exit_code: number; stdout: string; stderr: string }>('/terminal/exec', { json: { account_id: accountId, command, cwd: cwd || undefined } });
@@ -84,12 +91,12 @@ function TerminalPanel({ accountId, username }: { accountId: string; username: s
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader action={<Badge tone="info">as {username || 'account'}</Badge>}><CardTitle subtitle="Commands run as the hosting user inside the account home. 30 second limit.">Command runner</CardTitle></CardHeader>
+        <CardHeader action={<Badge tone={disabled ? 'warning' : 'info'}>{disabled ? 'Shell disabled' : `as ${username || 'account'}`}</Badge>}><CardTitle subtitle={disabled ? 'Enable Shell access on this account package to use the runner.' : 'Commands run as the hosting user inside the account home. 30 second limit.'}>Command runner</CardTitle></CardHeader>
         <CardBody className="space-y-3">
           <div className="grid gap-2 sm:grid-cols-[180px_1fr_auto]">
-            <Field label="Working directory"><Input value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder="(account home)" className="font-mono" /></Field>
-            <Field label="Command"><Input value={command} onChange={(e) => setCommand(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void run(); }} className="font-mono" /></Field>
-            <div className="flex items-end"><Button loading={busy} onClick={() => void run()} icon={<Play className="h-3.5 w-3.5" />}>Run</Button></div>
+            <Field label="Working directory"><Input value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder="(account home)" className="font-mono" disabled={disabled} /></Field>
+            <Field label="Command"><Input value={command} onChange={(e) => setCommand(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void run(); }} className="font-mono" disabled={disabled} /></Field>
+            <div className="flex items-end"><Button loading={busy} onClick={() => void run()} disabled={disabled} icon={<Play className="h-3.5 w-3.5" />}>Run</Button></div>
           </div>
           <div className="rounded-xl border border-border bg-[#0b0e14] p-3 font-mono text-[11.5px] text-[#d7e0ef]">
             {history.length === 0 && <p className="text-[#7d8797]">Output appears here. Commands are audited.</p>}

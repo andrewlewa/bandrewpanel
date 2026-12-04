@@ -11,6 +11,8 @@
 #   BPANEL_DIR             Install directory (default /opt/bpanel)
 #   BPANEL_REF             Git branch/tag (default main)
 #   BPANEL_SOURCE_DIR      Copy this local checkout instead of cloning (private installs)
+#   BPANEL_INSTALL_WP_CLI  Set to 1 to install WP-CLI without prompting
+#   BPANEL_MAIL_AV=1       Install ClamAV mail scanning without prompting
 #   BPANEL_ALLOW_HTTP=1    Local-only HTTP mode for testing (binds 127.0.0.1:8080)
 set -euo pipefail
 
@@ -72,6 +74,94 @@ apt-get install -y --no-install-recommends \
 apt-get install -y --no-install-recommends \
   bind9 bind9utils postfix dovecot-core dovecot-imapd dovecot-pop3d dovecot-lmtpd dovecot-sieve dovecot-managesieved \
   vsftpd mariadb-server php-fpm php-cli php-mysql php-curl php-mbstring php-xml php-zip php-gd php-intl
+
+# Optional WP-CLI. The one-line/curl path has no interactive stdin, so it
+# defaults to "no" unless BPANEL_INSTALL_WP_CLI=1 is passed.
+INSTALL_WP_CLI="${BPANEL_INSTALL_WP_CLI:-}"
+if [[ -z "$INSTALL_WP_CLI" ]]; then
+  if [[ -r /dev/tty ]]; then
+    read -r -p "[BPanel] Install WP-CLI globally for WordPress management? [y/N] " wp_answer < /dev/tty || wp_answer=""
+    case "${wp_answer,,}" in
+      y|yes) INSTALL_WP_CLI=1 ;;
+      *) INSTALL_WP_CLI=0 ;;
+    esac
+  else
+    INSTALL_WP_CLI=0
+  fi
+fi
+if [[ "$INSTALL_WP_CLI" == "1" ]]; then
+  if command -v wp >/dev/null 2>&1; then
+    echo "[BPanel] WP-CLI is already installed."
+  else
+    echo "[BPanel] Installing WP-CLI…"
+    wp_tmp="$(mktemp -d)"
+    if curl -fsSL --proto '=https' --tlsv1.2 \
+        https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar \
+        -o "$wp_tmp/wp-cli.phar" \
+      && curl -fsSL --proto '=https' --tlsv1.2 \
+        https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar.sha256 \
+        -o "$wp_tmp/wp-cli.phar.sha256"; then
+      expected="$(awk 'NR==1 {print $1}' "$wp_tmp/wp-cli.phar.sha256")"
+      actual="$(sha256sum "$wp_tmp/wp-cli.phar" | awk '{print $1}')"
+      if [[ -n "$expected" && "$expected" == "$actual" ]] && php "$wp_tmp/wp-cli.phar" --info >/dev/null 2>&1; then
+        install -m 0755 "$wp_tmp/wp-cli.phar" /usr/local/bin/wp
+        echo "[BPanel] WP-CLI installed at /usr/local/bin/wp."
+      else
+        echo "[BPanel] WARNING: WP-CLI download failed checksum/verification; skipping." >&2
+      fi
+    else
+      echo "[BPanel] WARNING: could not download WP-CLI; skipping." >&2
+    fi
+    rm -rf "$wp_tmp"
+  fi
+fi
+
+# Optional inbound mail antivirus. Rejecting at the Milter boundary means a
+# malicious attachment never reaches Dovecot or a customer's IMAP client.
+MAIL_AV="${BPANEL_MAIL_AV:-}"
+if [[ -z "$MAIL_AV" ]]; then
+  if [[ -r /dev/tty ]]; then
+    read -r -p "[BPanel] Install ClamAV inbound mail scanning (needs ~700 MB RAM)? [y/N] " av_answer < /dev/tty || av_answer=""
+    case "${av_answer,,}" in
+      y|yes) MAIL_AV=1 ;;
+      *) MAIL_AV=0 ;;
+    esac
+  else
+    MAIL_AV=0
+  fi
+fi
+if [[ "$MAIL_AV" == "1" ]]; then
+  echo "[BPanel] Installing ClamAV mail scanning…"
+  if DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends clamav clamav-daemon clamav-milter; then
+    systemctl enable --now clamav-freshclam >/dev/null 2>&1 || true
+    for _ in $(seq 1 36); do
+      [[ -f /var/lib/clamav/daily.cvd ]] && break
+      sleep 5
+    done
+    install -d -o clamav -g clamav -m 0755 /var/spool/postfix/clamav
+    if [[ -f /etc/clamav/clamav-milter.conf ]]; then
+      sed -i \
+        -e 's#^MilterSocket .*#MilterSocket /var/spool/postfix/clamav/clamav-milter.sock#' \
+        -e 's#^MilterSocketGroup .*#MilterSocketGroup postfix#' \
+        -e 's#^MilterSocketMode .*#MilterSocketMode 660#' \
+        -e 's#^OnInfected .*#OnInfected Reject#' \
+        /etc/clamav/clamav-milter.conf
+    fi
+    systemctl enable --now clamav-daemon clamav-milter >/dev/null 2>&1 || true
+    if systemctl is-active --quiet clamav-daemon && systemctl is-active --quiet clamav-milter; then
+      postconf -e 'smtpd_milters = unix:clamav/clamav-milter.sock'
+      postconf -e 'milter_default_action = tempfail'
+      postconf -e 'milter_protocol = 6'
+      postfix check
+      systemctl reload postfix
+      echo "[BPanel] ClamAV mail scanning enabled."
+    else
+      echo "[BPanel] WARNING: ClamAV did not start; mail scanning is not enabled." >&2
+    fi
+  else
+    echo "[BPanel] WARNING: ClamAV installation failed; mail scanning is not enabled." >&2
+  fi
+fi
 
 # Node.js 22+.
 NODE_MAJOR=0
@@ -276,7 +366,7 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For \$remote_addr;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_read_timeout 600s;
         proxy_send_timeout 600s;
