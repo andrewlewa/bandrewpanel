@@ -97,9 +97,17 @@ Zones are written to BIND and validated with `named-checkzone` and
 the agent. If a zone fails validation the API returns the validator output and
 does not reload BIND.
 
+For a publicly resolvable zone, set `dns.ns1`, `dns.ns2` and `dns.public_ip` in
+**Settings**, create parent-zone A records for both nameserver names, and
+delegate the child zone at its registrar with NS records to those nameservers.
+The generated apex A records use `dns.public_ip`, not the agent's loopback
+address.
+
 ```bash
+dig +short @1.1.1.1 example.com NS
+dig +short @1.1.1.1 example.com A
 sudo named-checkconf
-sudo named-checkzone example.com /etc/bind/zones/example.com.db
+sudo named-checkzone example.com /etc/bind/zones/db.example.com
 sudo rndc reload
 ```
 
