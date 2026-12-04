@@ -135,7 +135,7 @@ function AdminDashboardView({ data }: { data: AdminDashboard }) {
         <StatCard label="Active accounts" value={data.totals.accounts_active ?? 0} sub={`${data.totals.accounts_suspended ?? 0} suspended · ${data.totals.accounts_pending ?? 0} pending`} icon={<Users className="h-4 w-4" />} />
         <StatCard label="Fleet health" value={`${online}/${totalNodes}`} sub={issues.length ? `${issues.length} service issue${issues.length === 1 ? '' : 's'}` : online === totalNodes && totalNodes > 0 ? 'All agents responding' : 'Attention required'} icon={<Server className="h-4 w-4" />} tone={healthTone === 'success' ? 'success' : healthTone === 'danger' ? 'danger' : 'warning'} />
         <StatCard label="Domains managed" value={data.totals.domains ?? 0} sub={`${data.totals.zones ?? 0} DNS zones`} icon={<Globe2 className="h-4 w-4" />} tone="info" />
-        <StatCard label="Mailboxes" value={data.totals.mailboxes ?? 0} sub={`${data.totals.mail_domains ?? 0} mail domains · ${data.totals.clients ?? 0} customers`} icon={<Mail className="h-4 w-4" />} tone="info" />
+        <StatCard label="Mailboxes" value={data.totals.mailboxes ?? 0} sub={`${data.totals.mail_domains ?? 0} mail domains · ${data.totals.clients ?? 0} ${Number(data.totals.clients ?? 0) === 1 ? 'customer' : 'customers'}`} icon={<Mail className="h-4 w-4" />} tone="info" />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[1.65fr_1fr]">

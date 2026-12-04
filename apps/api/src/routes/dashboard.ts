@@ -52,10 +52,10 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
           count(*) FILTER (WHERE a.status = 'active')::text AS accounts_active,
           count(*) FILTER (WHERE a.status = 'suspended')::text AS accounts_suspended,
           count(*) FILTER (WHERE a.status = 'pending')::text AS accounts_pending,
-          (SELECT count(*)::text FROM domains d JOIN accounts x ON x.id = d.account_id WHERE ${accountScopeSql('x', 1, a.userId, a.role).sql}) AS domains,
-          (SELECT count(*)::text FROM mail_accounts ma JOIN mail_domains md ON md.id = ma.mail_domain_id JOIN accounts x ON x.id = md.account_id WHERE ${accountScopeSql('x', 1, a.userId, a.role).sql}) AS mailboxes,
-          (SELECT count(*)::text FROM databases d JOIN accounts x ON x.id = d.account_id WHERE ${accountScopeSql('x', 1, a.userId, a.role).sql}) AS databases,
-          (SELECT count(*)::text FROM dns_zones z JOIN accounts x ON x.id = z.account_id WHERE ${accountScopeSql('x', 1, a.userId, a.role).sql}) AS zones
+          (SELECT count(*)::text FROM domains d JOIN accounts x ON x.id = d.account_id WHERE ${accountScopeSql('x', 1, a.userId, a.role).sql} AND x.status <> 'terminated') AS domains,
+          (SELECT count(*)::text FROM mail_accounts ma JOIN mail_domains md ON md.id = ma.mail_domain_id JOIN accounts x ON x.id = md.account_id WHERE ${accountScopeSql('x', 1, a.userId, a.role).sql} AND x.status <> 'terminated') AS mailboxes,
+          (SELECT count(*)::text FROM databases d JOIN accounts x ON x.id = d.account_id WHERE ${accountScopeSql('x', 1, a.userId, a.role).sql} AND x.status <> 'terminated') AS databases,
+          (SELECT count(*)::text FROM dns_zones z JOIN accounts x ON x.id = z.account_id WHERE ${accountScopeSql('x', 1, a.userId, a.role).sql} AND x.status <> 'terminated') AS zones
          FROM accounts a WHERE ${scope.sql}`,
         scope.params,
       );
@@ -102,15 +102,15 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
         (SELECT count(*)::text FROM accounts WHERE status = 'active') AS accounts_active,
         (SELECT count(*)::text FROM accounts WHERE status = 'suspended') AS accounts_suspended,
         (SELECT count(*)::text FROM accounts WHERE status = 'pending') AS accounts_pending,
-        (SELECT count(*)::text FROM users WHERE role = 'client') AS clients,
-        (SELECT count(*)::text FROM users WHERE role = 'reseller') AS resellers,
+        (SELECT count(DISTINCT a.user_id)::text FROM accounts a JOIN users u ON u.id = a.user_id WHERE a.status <> 'terminated' AND u.role = 'client') AS clients,
+        (SELECT count(DISTINCT a.user_id)::text FROM accounts a JOIN users u ON u.id = a.user_id WHERE a.status <> 'terminated' AND u.role = 'reseller') AS resellers,
         (SELECT count(*)::text FROM nodes) AS nodes,
         (SELECT count(*)::text FROM nodes WHERE status = 'online') AS nodes_online,
-        (SELECT count(*)::text FROM domains) AS domains,
-        (SELECT count(*)::text FROM mail_accounts) AS mailboxes,
-        (SELECT count(*)::text FROM mail_domains) AS mail_domains,
-        (SELECT count(*)::text FROM databases) AS databases,
-        (SELECT count(*)::text FROM dns_zones) AS zones`,
+        (SELECT count(*)::text FROM domains d JOIN accounts a ON a.id = d.account_id WHERE a.status <> 'terminated') AS domains,
+        (SELECT count(*)::text FROM mail_accounts ma JOIN mail_domains md ON md.id = ma.mail_domain_id JOIN accounts a ON a.id = md.account_id WHERE a.status <> 'terminated') AS mailboxes,
+        (SELECT count(*)::text FROM mail_domains md JOIN accounts a ON a.id = md.account_id WHERE a.status <> 'terminated') AS mail_domains,
+        (SELECT count(*)::text FROM databases d JOIN accounts a ON a.id = d.account_id WHERE a.status <> 'terminated') AS databases,
+        (SELECT count(*)::text FROM dns_zones z JOIN accounts a ON a.id = z.account_id WHERE a.status <> 'terminated') AS zones`,
     );
     const nodes = await query('SELECT id, name, status, roles, metrics, last_heartbeat_at, version FROM nodes ORDER BY is_default DESC, name');
     const recentJobs = await query(
