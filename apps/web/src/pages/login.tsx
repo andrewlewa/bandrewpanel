@@ -25,6 +25,10 @@ export function LoginPage() {
     if (session) navigate('/dashboard', { replace: true });
   }, [session, navigate]);
 
+  useEffect(() => {
+    document.title = 'BPanel';
+  }, []);
+
   if (loading) {
     return (
       <div className="grid min-h-screen place-items-center bg-background">
