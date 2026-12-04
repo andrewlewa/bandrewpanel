@@ -80,6 +80,9 @@ Legend: **Tested**, **Implemented**, **Partial**, **Integration**, **Not yet**.
 - Dovecot 2.3 (Ubuntu 24.04) and 2.4 configuration paths; Ubuntu 24.04 VPS
   delivered a message over SMTP, read it over IMAPS, and emitted a Sieve
   vacation response.
+- Ubuntu 24.04 VPS lifecycle: account provision, DNS TXT via BIND, FTP
+  login/listing, MariaDB create/drop, cron execution, backup checksum, and
+  clean termination (user, home, pool, zone, vmail, database, crontab).
 - Webmail list/read/send/delete through Dovecot IMAPS and Postfix submission.
 - FTP login and directory listing; WordPress install/login page; Git clone.
 - DNSSEC toggle, database create/grant, SSL issuance/renewal.
