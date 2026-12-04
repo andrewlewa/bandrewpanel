@@ -16,9 +16,11 @@ export function normalizePhpVersions(value: unknown): string[] {
 export async function phpVersionsForNode(nodeId: string): Promise<string[]> {
   const res = await query<{ capabilities: Record<string, unknown> }>('SELECT capabilities FROM nodes WHERE id = $1', [nodeId]);
   const cached = normalizePhpVersions(res.rows[0]?.capabilities?.php_versions);
-  if (cached.length) return cached;
+  // Refresh from the agent so newly installed PHP versions appear without a
+  // node edit. If the node is temporarily unreachable, keep the last snapshot.
   const probe = await probeNode(nodeId).catch(() => null);
-  return normalizePhpVersions(probe?.health?.capabilities?.php_versions);
+  const live = normalizePhpVersions(probe?.health?.capabilities?.php_versions);
+  return live.length ? live : cached;
 }
 
 export function choosePhpVersion(
