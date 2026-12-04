@@ -197,7 +197,7 @@ fn extras_include(domain: &str) -> String {
     format!("    include {EXTRA_ROOT}/{domain}/bpanel.conf;")
 }
 
-fn build_vhost(meta: &SiteMeta, with_ssl: bool, redirect_http: bool) -> String {
+fn build_vhost(meta: &SiteMeta, with_ssl: bool, redirect_http: bool, modern_http2: bool) -> String {
     let logs = format!("{}/logs", meta.username_home());
     let access = format!("{logs}/{}.access.log", meta.domain);
     let error = format!("{logs}/{}.error.log", meta.domain);
@@ -235,13 +235,17 @@ server {{
         return body;
     }
     let mut out = body;
+    let listen_443 = if modern_http2 {
+        "listen 443 ssl;\n    listen [::]:443 ssl;"
+    } else {
+        "listen 443 ssl http2;\n    listen [::]:443 ssl http2;"
+    };
+    let http2_line = if modern_http2 { "    http2 on;\n" } else { "" };
     out.push_str(&format!(
         r#"
 server {{
-    listen 443 ssl;
-    listen [::]:443 ssl;
-    http2 on;
-    server_name {names};
+    {listen_443}
+{http2_line}    server_name {names};
     root {root};
 {index}
     client_max_body_size 256m;
@@ -256,6 +260,8 @@ server {{
     add_header Strict-Transport-Security "max-age=31536000" always;
 {app}{security}{extras}}}
 "#,
+        listen_443 = listen_443,
+        http2_line = http2_line,
         names = server_names(meta),
         root = meta.docroot,
         index = index_line(meta),
@@ -422,10 +428,42 @@ async fn ensure_php_pool(state: &AppState, meta: &SiteMeta, version: &str) -> Ag
     Ok(())
 }
 
+async fn nginx_modern_http2() -> bool {
+    let Ok(out) = util::run("nginx", ["-v"]).await else {
+        return false;
+    };
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let Some(version) = text
+        .split("nginx/")
+        .nth(1)
+        .and_then(|v| v.split_whitespace().next())
+    else {
+        return false;
+    };
+    let parts: Vec<u32> = version
+        .split('.')
+        .take(3)
+        .filter_map(|p| p.parse().ok())
+        .collect();
+    if parts.len() < 3 {
+        return false;
+    }
+    (parts[0], parts[1], parts[2]) >= (1, 25, 1)
+}
+
 async fn write_vhost(state: &AppState, meta: &SiteMeta) -> AgentResult<()> {
     let _ = state;
     let with_ssl = meta.ssl && ssl_cert(&meta.domain).exists() && ssl_key(&meta.domain).exists();
-    let conf = build_vhost(meta, with_ssl, meta.force_https && with_ssl);
+    let conf = build_vhost(
+        meta,
+        with_ssl,
+        meta.force_https && with_ssl,
+        nginx_modern_http2().await,
+    );
     let avail = Path::new(AVAILABLE).join(format!("{}.conf", meta.domain));
     let enabled = Path::new(ENABLED).join(format!("{}.conf", meta.domain));
     let previous = tokio::fs::read(&avail).await.ok();
