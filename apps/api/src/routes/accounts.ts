@@ -263,6 +263,44 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true, data: { terminated: true } });
   });
 
+  app.post<{ Body: { action: 'suspend' | 'unsuspend' | 'terminate'; ids: string[]; reason?: string } }>('/api/v1/accounts/bulk', async (req, reply) => {
+    const actor = requireRole(req, 'admin', 'reseller');
+    const body = z.object({
+      action: z.enum(['suspend', 'unsuspend', 'terminate']),
+      ids: z.array(z.string().uuid()).min(1).max(100),
+      reason: z.string().trim().max(300).optional(),
+    }).parse(req.body);
+    if (body.action === 'terminate' && actor.role !== 'admin') throw forbidden('Only an administrator can terminate accounts');
+    const ids = [...new Set(body.ids)];
+    const results: Array<{ id: string; ok: boolean; error?: string }> = [];
+    for (const id of ids) {
+      try {
+        const account = await assertAccountAccess(req, id);
+        if (body.action === 'suspend') {
+          if (account.status !== 'suspended') await suspendAccount(account.id, body.reason?.trim() || 'Suspended by administrator', actor.userId);
+        } else if (body.action === 'unsuspend') {
+          if (account.status === 'suspended') await unsuspendAccount(account.id);
+        } else {
+          if (account.status !== 'terminated') await terminateAccount(account.id, actor.userId);
+        }
+        await writeAudit({
+          actorId: actor.userId,
+          actorIp: clientIp(req),
+          action: `account.${body.action}`,
+          targetType: 'account',
+          targetId: account.id,
+          accountId: account.id,
+          nodeId: account.node_id,
+          metadata: { bulk: true, reason: body.reason ?? null },
+        });
+        results.push({ id, ok: true });
+      } catch (err) {
+        results.push({ id, ok: false, error: err instanceof Error ? err.message : 'Operation failed' });
+      }
+    }
+    return reply.send({ ok: true, data: { results, succeeded: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length } });
+  });
+
   app.post<{ Params: { id: string }; Body: { package_id: string } }>('/api/v1/accounts/:id/package', async (req, reply) => {
     const actor = requireRole(req, 'admin', 'reseller');
     const account = await assertAccountAccess(req, req.params.id);

@@ -60,11 +60,17 @@ export function AccountsPage() {
   const [target, setTarget] = useState<AccountRow | null>(null);
   const [action, setAction] = useState<'suspend' | 'unsuspend' | 'terminate' | null>(null);
   const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulkAction, setBulkAction] = useState<'suspend' | 'unsuspend' | 'terminate' | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const accounts = useQuery({
     queryKey: ['accounts', page, search, status],
     queryFn: () => api<{ items: AccountRow[]; total: number; pages: number }>('/accounts', { query: { page, per_page: 20, q: search || undefined, status: status || undefined } }),
   });
+  const rows = accounts.data?.items ?? [];
+  const toggleRow = (id: string) => setSelected((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+  const toggleAll = () => setSelected((current) => current.length === rows.length ? [] : rows.map((row) => row.id));
 
   const suspend = async () => {
     if (!target || !action) return;
@@ -86,6 +92,29 @@ export function AccountsPage() {
     }
   };
 
+  const runBulk = async () => {
+    if (!bulkAction || selected.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const result = await api<{ succeeded: number; failed: number; results: Array<{ id: string; ok: boolean; error?: string }> }>('/accounts/bulk', {
+        method: 'POST',
+        json: { action: bulkAction, ids: selected },
+      });
+      if (result.failed > 0) {
+        toast.error(`${result.succeeded} account${result.succeeded === 1 ? '' : 's'} updated, ${result.failed} failed`);
+      } else {
+        toast.success(`${result.succeeded} account${result.succeeded === 1 ? '' : 's'} ${bulkAction === 'terminate' ? 'terminated' : bulkAction === 'suspend' ? 'suspended' : 'restored'}`);
+      }
+      setBulkAction(null);
+      setSelected([]);
+      await queryClient.invalidateQueries({ queryKey: ['accounts'] });
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   const loginAs = async (account: AccountRow) => {
     try {
       await api(`/accounts/${account.id}/login-as`, { method: 'POST' });
@@ -97,6 +126,33 @@ export function AccountsPage() {
 
   const columns: Column<AccountRow>[] = useMemo(
     () => [
+      {
+        key: 'select',
+        header: (
+          <input
+            type="checkbox"
+            aria-label="Select all accounts"
+            className="h-4 w-4 cursor-pointer disabled:cursor-not-allowed"
+            style={{ accentColor: 'var(--primary)' }}
+            checked={rows.length > 0 && selected.length === rows.length}
+            disabled={rows.length === 0}
+            onChange={toggleAll}
+            onClick={(event) => event.stopPropagation()}
+          />
+        ),
+        width: '2.5rem',
+        cell: (a) => (
+          <input
+            type="checkbox"
+            aria-label={`Select ${a.domain}`}
+            className="h-4 w-4 cursor-pointer"
+            style={{ accentColor: 'var(--primary)' }}
+            checked={selected.includes(a.id)}
+            onChange={() => toggleRow(a.id)}
+            onClick={(event) => event.stopPropagation()}
+          />
+        ),
+      },
       {
         key: 'account',
         header: 'Account',
@@ -157,7 +213,7 @@ export function AccountsPage() {
         ),
       },
     ],
-    [navigate],
+    [navigate, selected, rows],
   );
 
   return (
@@ -173,9 +229,9 @@ export function AccountsPage() {
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative w-full sm:max-w-xs">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search username or domain…" className="pl-9" />
+          <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); setSelected([]); }} placeholder="Search username or domain…" className="pl-9" />
         </div>
-        <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="w-full sm:w-40" size="sm">
+        <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); setSelected([]); }} className="w-full sm:w-40" size="sm">
           <option value="">All statuses</option>
           <option value="active">Active</option>
           <option value="suspended">Suspended</option>
@@ -184,18 +240,31 @@ export function AccountsPage() {
         </Select>
         <div className="flex-1" />
         <div className="flex items-center gap-1.5 text-[11px] text-muted">
-          <Users className="h-3.5 w-3.5" /> {accounts.data?.total ?? 0} accounts
+          <Users className="h-3.5 w-3.5" /> {accounts.data?.total ?? 0} account{Number(accounts.data?.total ?? 0) === 1 ? '' : 's'}
         </div>
       </div>
 
+      {selected.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2">
+          <span className="mr-1 text-[12px] font-medium">{selected.length} selected</span>
+          <Button size="sm" variant="secondary" onClick={() => setBulkAction('suspend')}>Suspend</Button>
+          <Button size="sm" variant="secondary" onClick={() => setBulkAction('unsuspend')}>Unsuspend</Button>
+          {session?.user.role === 'admin' && (
+            <Button size="sm" variant="danger" onClick={() => setBulkAction('terminate')}>Terminate</Button>
+          )}
+          <div className="flex-1" />
+          <Button size="sm" variant="ghost" onClick={() => setSelected([])}>Clear</Button>
+        </div>
+      )}
+
       <DataTable
         columns={columns}
-        rows={accounts.data?.items ?? []}
+        rows={rows}
         rowKey={(a) => a.id}
         loading={accounts.isLoading}
         onRowClick={(a) => navigate(`/accounts/${a.id}`)}
         empty={<div className="px-6 py-14 text-center"><Users className="mx-auto mb-3 h-7 w-7 text-muted-soft" /><p className="text-sm font-medium">No accounts found</p><p className="mt-1 text-xs text-muted">Create a hosting account to get started.</p></div>}
-        footer={<Pagination page={page} pages={accounts.data?.pages ?? 1} total={accounts.data?.total ?? 0} onPage={setPage} />}
+        footer={<Pagination page={page} pages={accounts.data?.pages ?? 1} total={accounts.data?.total ?? 0} onPage={(next) => { setPage(next); setSelected([]); }} />}
       />
 
       <CreateAccountModal
@@ -224,6 +293,17 @@ export function AccountsPage() {
         tone={action === 'unsuspend' ? 'primary' : 'danger'}
         loading={busy}
         onConfirm={suspend}
+      />
+
+      <ConfirmDialog
+        open={Boolean(bulkAction)}
+        onOpenChange={(v) => !v && setBulkAction(null)}
+        title={bulkAction === 'terminate' ? `Terminate ${selected.length} accounts?` : bulkAction === 'suspend' ? `Suspend ${selected.length} accounts?` : `Unsuspend ${selected.length} accounts?`}
+        description={bulkAction === 'terminate' ? 'This deletes each system account, website configuration and DNS zone. Backups are kept. This cannot be undone.' : bulkAction === 'suspend' ? 'Each selected website will return 403 and its account will be locked until unsuspended.' : 'The selected accounts and their websites will be restored.'}
+        confirmLabel={bulkAction === 'terminate' ? 'Terminate accounts' : bulkAction === 'suspend' ? 'Suspend accounts' : 'Unsuspend'}
+        tone={bulkAction === 'unsuspend' ? 'primary' : 'danger'}
+        loading={bulkBusy}
+        onConfirm={runBulk}
       />
     </>
   );
