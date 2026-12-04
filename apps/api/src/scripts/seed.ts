@@ -1,3 +1,4 @@
+import { readdirSync, statSync } from 'node:fs';
 import { query, closePool } from '../db.js';
 import { env } from '../env.js';
 import { encrypt, hashPassword, randomPassword } from '../lib/crypto.js';
@@ -39,20 +40,44 @@ async function upsertPackage(name: string, values: Record<string, unknown>): Pro
   return res.rows[0]!.id;
 }
 
+function detectPhpVersions(): string[] {
+  try {
+    return readdirSync('/etc/php')
+      .filter((name) => /^\d+\.\d+$/.test(name))
+      .filter((name) => {
+        try {
+          return statSync(`/etc/php/${name}/fpm`).isDirectory();
+        } catch {
+          return false;
+        }
+      })
+      .sort((a, b) => {
+        const [aMajor = 0, aMinor = 0] = a.split('.').map(Number);
+        const [bMajor = 0, bMinor = 0] = b.split('.').map(Number);
+        return (bMajor - aMajor) || (bMinor - aMinor);
+      });
+  } catch {
+    return [];
+  }
+}
+
+const packagePhpVersions = process.env.BPANEL_PHP_VERSIONS?.split(',').map((version) => version.trim()).filter((version) => /^\d+\.\d+$/.test(version)) || detectPhpVersions();
+const seededPhpVersions = packagePhpVersions;
+
 const starter = await upsertPackage('Starter', {
   description: 'For small websites and portfolios',
   disk_mb: 5120, bandwidth_mb: 102400, max_domains: 3, max_subdomains: 10, max_email: 10, max_databases: 5, max_ftp: 3, max_cron: 10,
-  cpu_percent: 100, memory_mb: 1024, io_mbps: 25, php_versions: ['8.5', '8.4'], price_cents: 500,
+  cpu_percent: 100, memory_mb: 1024, io_mbps: 25, php_versions: seededPhpVersions, price_cents: 500,
 });
 const business = await upsertPackage('Business', {
   description: 'Growing sites, stores and agencies',
   disk_mb: 25600, bandwidth_mb: 512000, max_domains: 10, max_subdomains: 50, max_email: 100, max_databases: 25, max_ftp: 10, max_cron: 50,
-  cpu_percent: 200, memory_mb: 2048, io_mbps: 50, php_versions: ['8.5', '8.4', '8.3'], price_cents: 1500,
+  cpu_percent: 200, memory_mb: 2048, io_mbps: 50, php_versions: seededPhpVersions, price_cents: 1500,
 });
 await upsertPackage('Reseller Starter', {
   description: 'Reseller plan with 25 account slots',
   disk_mb: 102400, bandwidth_mb: 2048000, max_domains: 50, max_subdomains: 200, max_email: 500, max_databases: 100, max_ftp: 50, max_cron: 200,
-  cpu_percent: 400, memory_mb: 4096, io_mbps: 100, php_versions: ['8.5', '8.4', '8.3'], is_reseller: true, price_cents: 9900,
+  cpu_percent: 400, memory_mb: 4096, io_mbps: 100, php_versions: seededPhpVersions, is_reseller: true, price_cents: 9900,
 });
 
 const nodeExisting = await query<{ id: string }>("SELECT id FROM nodes WHERE name = 'node-local'");

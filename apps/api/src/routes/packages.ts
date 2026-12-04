@@ -22,7 +22,7 @@ const packageSchema = z.object({
   io_mbps: z.coerce.number().int().min(0).max(100000),
   iops: z.coerce.number().int().min(0).max(1_000_000),
   inode_limit: z.coerce.number().int().min(0).max(1_000_000_000),
-  php_versions: z.array(z.string().regex(/^8\.\d$/)).min(1),
+  php_versions: z.array(z.string().regex(/^\d+\.\d+$/)).min(1),
   shell_access: z.boolean().default(false),
   dedicated_ip: z.boolean().default(false),
   price_cents: z.coerce.number().int().min(0).max(100_000_000),

@@ -23,7 +23,7 @@ Legend: **Tested**, **Implemented**, **Partial**, **Integration**, **Not yet**.
 | Domains | DNS editor A/AAAA/CNAME/MX/TXT/SRV/CAA/DMARC, DNSSEC | Tested | BIND validation; type-aware fields including SRV priority/weight/port/target and CAA flags/tag/value |
 | Domains | DNS propagation/lookup | Tested | resolver query endpoint |
 | Domains | dynamic DNS | Not yet | |
-| Websites | hosting, PHP versions, PHP INI, PHP-FPM | Tested | per-account pool |
+| Websites | hosting, PHP versions, PHP INI, PHP-FPM | Tested | per-account pool; installed PHP versions are detected by the agent and offered by the installer/UI, with automatic fallback if a requested version is unavailable |
 | Websites | WordPress install/update/plugins/themes | Tested | |
 | Websites | WordPress staging/clone | Not yet | manual clone workflow only |
 | Websites | site builder, SEO, site-quality monitoring | Not yet | integration boundary |

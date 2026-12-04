@@ -10,6 +10,7 @@ import { agentCall, getAgentNode, probeNode } from '../lib/agent.js';
 import { provisionAccount, suspendAccount, unsuspendAccount, terminateAccount, applyPackage, syncZone, syncMailDomain } from '../lib/provision.js';
 import { loadUser, createSession, setSessionCookie, sessionInfo } from '../lib/session.js';
 import { getSetting } from '../lib/settings.js';
+import { choosePhpVersion, phpVersionsForNode } from '../lib/php.js';
 import { randomBytes } from 'node:crypto';
 
 const createSchema = z.object({
@@ -21,7 +22,7 @@ const createSchema = z.object({
   password: z.string().min(12).max(200).optional(),
   full_name: z.string().trim().max(120).optional(),
   reseller_id: z.string().uuid().optional(),
-  php_version: z.string().regex(/^8\.\d$/).optional(),
+  php_version: z.string().regex(/^\d+\.\d+$/).optional(),
   create_dns: z.boolean().default(true),
   create_mail: z.boolean().default(true),
 });
@@ -363,16 +364,19 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
   app.patch<{ Params: { id: string }; Body: { notes?: string; php_version?: string } }>('/api/v1/accounts/:id', async (req, reply) => {
     const actor = requireRole(req, 'admin', 'reseller');
     const account = await assertAccountAccess(req, req.params.id);
-    const body = z.object({ notes: z.string().max(2000).optional(), php_version: z.string().regex(/^8\.\d$/).optional() }).parse(req.body ?? {});
+    const body = z.object({ notes: z.string().max(2000).optional(), php_version: z.string().regex(/^\d+\.\d+$/).optional() }).parse(req.body ?? {});
     if (body.notes !== undefined) await query('UPDATE accounts SET notes = $2 WHERE id = $1', [account.id, body.notes]);
     if (body.php_version) {
-      await query('UPDATE accounts SET php_version = $2 WHERE id = $1', [account.id, body.php_version]);
-      await query('UPDATE domains SET php_version = $2 WHERE account_id = $1', [account.id, body.php_version]);
+      const phpVersion = choosePhpVersion(body.php_version, null, await phpVersionsForNode(account.node_id));
+      if (!phpVersion) throw badRequest('No PHP-FPM version is installed on this node');
+      await query('UPDATE accounts SET php_version = $2 WHERE id = $1', [account.id, phpVersion]);
+      await query('UPDATE domains SET php_version = $2 WHERE account_id = $1', [account.id, phpVersion]);
       const node = await getAgentNode(account.node_id);
       const domains = await query<{ name: string }>('SELECT name FROM domains WHERE account_id = $1', [account.id]);
       for (const d of domains.rows) {
-        await agentCall(node, 'sites.php_version', { domain: d.name, php_version: body.php_version }, { timeoutMs: 60_000 });
+        await agentCall(node, 'sites.php_version', { domain: d.name, php_version: phpVersion }, { timeoutMs: 60_000 });
       }
+      await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'account.php_version', targetType: 'account', targetId: account.id, accountId: account.id, nodeId: account.node_id, metadata: { php_version: phpVersion } });
     }
     await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'account.update', targetType: 'account', targetId: account.id, accountId: account.id, metadata: body });
     return reply.send({ ok: true, data: { updated: true } });

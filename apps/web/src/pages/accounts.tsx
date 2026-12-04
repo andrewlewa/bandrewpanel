@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { api, apiErrorDetails, apiErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { usePhpVersions } from '../lib/use-php-versions';
 import { formatBytes, formatDate, mbToBytes, pct, statusTone, titleCase } from '../lib/utils';
 import { Badge, Button, Card, ConfirmDialog, Field, Input, Menu, MenuItem, MenuSeparator, Modal, PageHeader, Pagination, ProgressBar, Select, Switch } from '../components/ui';
 import { DataTable, StatusBadge, type Column } from '../components/data-table';
@@ -311,7 +312,7 @@ export function AccountsPage() {
 
 function CreateAccountModal({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (v: boolean) => void; onCreated: (id: string) => void }) {
   const { session } = useAuth();
-  const [form, setForm] = useState({ username: '', domain: '', email: '', password: '', package_id: '', node_id: '', reseller_id: '', php_version: '8.5', create_dns: true, create_mail: true });
+  const [form, setForm] = useState({ username: '', domain: '', email: '', password: '', package_id: '', node_id: '', reseller_id: '', php_version: '', create_dns: true, create_mail: true });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [details, setDetails] = useState<string[]>([]);
@@ -321,6 +322,19 @@ function CreateAccountModal({ open, onOpenChange, onCreated }: { open: boolean; 
   const resellers = useQuery({ queryKey: ['resellers'], queryFn: () => api<{ items: Array<{ id: string; email: string }> }>('/resellers'), enabled: session?.user.role === 'admin' });
 
   const selectedPackage = packages.data?.items.find((p) => p.id === form.package_id);
+  const php = usePhpVersions({ nodeId: form.node_id || undefined });
+  const installedPhp = php.data?.versions ?? [];
+  const phpOptions = useMemo(() => {
+    const preferred = selectedPackage?.php_versions?.filter((v) => installedPhp.includes(v)) ?? [];
+    return preferred.length ? preferred : installedPhp;
+  }, [installedPhp, selectedPackage]);
+
+  useEffect(() => {
+    if (!open || !phpOptions.length) return;
+    setForm((current) => current.php_version && phpOptions.includes(current.php_version)
+      ? current
+      : { ...current, php_version: phpOptions[0]! });
+  }, [open, phpOptions]);
 
   const submit = async () => {
     setBusy(true);
@@ -336,7 +350,7 @@ function CreateAccountModal({ open, onOpenChange, onCreated }: { open: boolean; 
           package_id: form.package_id,
           node_id: form.node_id || undefined,
           reseller_id: form.reseller_id || undefined,
-          php_version: form.php_version,
+          php_version: form.php_version || undefined,
           create_dns: form.create_dns,
           create_mail: form.create_mail,
         },
@@ -345,7 +359,7 @@ function CreateAccountModal({ open, onOpenChange, onCreated }: { open: boolean; 
         description: result.initial_password ? `Panel password: ${result.initial_password} — copy it now.` : undefined,
         duration: 15_000,
       });
-      setForm({ username: '', domain: '', email: '', password: '', package_id: '', node_id: '', reseller_id: '', php_version: '8.5', create_dns: true, create_mail: true });
+      setForm({ username: '', domain: '', email: '', password: '', package_id: '', node_id: '', reseller_id: '', php_version: '', create_dns: true, create_mail: true });
       onCreated(result.account.id);
     } catch (err) {
       setError(apiErrorMessage(err));
@@ -367,7 +381,7 @@ function CreateAccountModal({ open, onOpenChange, onCreated }: { open: boolean; 
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button loading={busy} disabled={!form.username || !form.domain || !form.email || !form.package_id} onClick={() => void submit()} icon={<Check className="h-4 w-4" />}>
+          <Button loading={busy} disabled={!form.username || !form.domain || !form.email || !form.package_id || !phpOptions.length} onClick={() => void submit()} icon={<Check className="h-4 w-4" />}>
             Create and provision
           </Button>
         </>
@@ -411,9 +425,10 @@ function CreateAccountModal({ open, onOpenChange, onCreated }: { open: boolean; 
           </Field>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="PHP version">
-            <Select value={form.php_version} onChange={(e) => setForm({ ...form, php_version: e.target.value })}>
-              {(selectedPackage?.php_versions ?? ['8.5', '8.4']).map((v) => <option key={v} value={v}>PHP {v}</option>)}
+          <Field label="PHP version" hint={installedPhp.length ? 'Detected on the selected node.' : 'No PHP-FPM version detected on this node.'}>
+            <Select value={form.php_version} onChange={(e) => setForm({ ...form, php_version: e.target.value })} disabled={!phpOptions.length}>
+              {!phpOptions.length && <option value="">No PHP-FPM version detected</option>}
+              {phpOptions.map((v) => <option key={v} value={v}>PHP {v}</option>)}
             </Select>
           </Field>
           {session?.user.role === 'admin' && (

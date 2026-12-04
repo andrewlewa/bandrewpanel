@@ -13,6 +13,7 @@
 #   BPANEL_SOURCE_DIR      Copy this local checkout instead of cloning (private installs)
 #   BPANEL_INSTALL_WP_CLI  Set to 1 to install WP-CLI without prompting
 #   BPANEL_MAIL_AV=1       Install ClamAV mail scanning without prompting
+#   BPANEL_PHP_VERSIONS    Comma-separated PHP versions, for example 8.3,8.4
 #   BPANEL_ALLOW_HTTP=1    Local-only HTTP mode for testing (binds 127.0.0.1:8080)
 set -euo pipefail
 
@@ -70,10 +71,57 @@ apt-get install -y --no-install-recommends \
   postgresql redis-server nginx certbot python3-certbot-nginx nftables quota \
   rclone zip unzip rsync ufw fail2ban
 
+# Choose the PHP versions to install. The panel detects the versions that are
+# actually present on each node and only offers those in the UI; this prompt
+# controls which versions the installer puts on the node.
+PHP_VERSIONS="${BPANEL_PHP_VERSIONS:-}"
+php_candidates=()
+if [[ -z "$PHP_VERSIONS" ]]; then
+  mapfile -t php_candidates < <(
+    apt-cache pkgnames 2>/dev/null \
+      | sed -n 's/^php\([0-9][0-9]*\.[0-9][0-9]*\)-fpm$/\1/p' \
+      | sort -V -r \
+      | awk '!seen[$0]++'
+  )
+  default_php="${php_candidates[0]:-}"
+  if [[ -z "$default_php" ]]; then
+    echo "[BPanel] No PHP-FPM package candidates were found. Add a PHP repository or set BPANEL_PHP_VERSIONS explicitly." >&2
+    exit 1
+  fi
+  if [[ -r /dev/tty ]]; then
+    read -r -p "[BPanel] PHP versions to install (comma-separated, available: ${php_candidates[*]:-$default_php}) [$default_php]: " php_answer < /dev/tty || php_answer=""
+    PHP_VERSIONS="${php_answer:-$default_php}"
+  else
+    PHP_VERSIONS="$default_php"
+  fi
+fi
+PHP_VERSIONS="${PHP_VERSIONS//,/ }"
+read -r -a PHP_VERSION_LIST <<< "$PHP_VERSIONS"
+if [[ ${#PHP_VERSION_LIST[@]} -eq 0 ]]; then
+  echo "[BPanel] No PHP versions selected." >&2
+  exit 1
+fi
+php_packages=()
+for php_version in "${PHP_VERSION_LIST[@]}"; do
+  if [[ ! "$php_version" =~ ^[0-9]+\.[0-9]+$ ]]; then
+    echo "[BPanel] Invalid PHP version: $php_version (expected major.minor)." >&2
+    exit 1
+  fi
+  if ! apt-cache show "php${php_version}-fpm" >/dev/null 2>&1; then
+    echo "[BPanel] PHP ${php_version} is not available from the configured package repositories." >&2
+    echo "[BPanel] Add a PHP repository or choose one of: ${php_candidates[*]:-none}." >&2
+    exit 1
+  fi
+  for extension in fpm cli mysql curl mbstring xml zip gd intl; do
+    php_packages+=("php${php_version}-${extension}")
+  done
+done
+echo "[BPanel] PHP packages: ${PHP_VERSION_LIST[*]}"
+
 # Hosting services. Meta packages keep this portable across Ubuntu releases.
 apt-get install -y --no-install-recommends \
   bind9 bind9utils postfix dovecot-core dovecot-imapd dovecot-pop3d dovecot-lmtpd dovecot-sieve dovecot-managesieved \
-  vsftpd mariadb-server php-fpm php-cli php-mysql php-curl php-mbstring php-xml php-zip php-gd php-intl
+  vsftpd mariadb-server "${php_packages[@]}"
 
 # Optional WP-CLI. The one-line/curl path has no interactive stdin, so it
 # defaults to "no" unless BPANEL_INSTALL_WP_CLI=1 is passed.

@@ -198,12 +198,23 @@ pub async fn php_versions() -> Vec<String> {
     if let Ok(mut dir) = tokio::fs::read_dir("/etc/php").await {
         while let Ok(Some(entry)) = dir.next_entry().await {
             let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with('8') && entry.path().join("fpm").is_dir() {
+            let is_version = name.split_once('.').is_some_and(|(major, minor)| {
+                !major.is_empty()
+                    && !minor.is_empty()
+                    && major.chars().all(|c| c.is_ascii_digit())
+                    && minor.chars().all(|c| c.is_ascii_digit())
+            });
+            if is_version && entry.path().join("fpm").is_dir() {
                 versions.push(name);
             }
         }
     }
-    versions.sort();
+    versions.sort_by_key(|version| {
+        let mut parts = version
+            .split('.')
+            .map(|part| part.parse::<u32>().unwrap_or(0));
+        (parts.next().unwrap_or(0), parts.next().unwrap_or(0))
+    });
     versions.reverse();
     versions
 }

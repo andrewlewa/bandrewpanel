@@ -8,12 +8,13 @@ import { badRequest, conflict, notFound, unprocessable } from '../lib/errors.js'
 import { agentCall, getAgentNode } from '../lib/agent.js';
 import { syncZone } from '../lib/provision.js';
 import { getSetting } from '../lib/settings.js';
+import { choosePhpVersion, phpVersionsForNode } from '../lib/php.js';
 
 const createDomainSchema = z.object({
   account_id: z.string().uuid().optional(),
   name: domainSchema,
   type: z.enum(['addon', 'subdomain', 'alias', 'parked']).default('addon'),
-  php_version: z.string().regex(/^8\.\d$/).optional(),
+  php_version: z.string().regex(/^\d+\.\d+$/).optional(),
   create_dns: z.boolean().default(true),
 });
 
@@ -153,10 +154,16 @@ export async function domainRoutes(app: FastifyInstance): Promise<void> {
     const home = String(account.home_dir);
     const sub = body.name.split('.')[0] ?? body.name;
     const docroot = body.type === 'subdomain' ? `${home}/public_html/${sub}` : `${home}/domains/${body.name}`;
+    const phpVersion = choosePhpVersion(
+      body.php_version ?? (typeof account.php_version === 'string' ? account.php_version : null),
+      null,
+      await phpVersionsForNode(account.node_id),
+    );
+    if (!phpVersion) throw badRequest('No PHP-FPM version is installed on this node');
     const domainRow = await tx(async (client) => {
       const res = await client.query<{ id: string }>(
         `INSERT INTO domains (account_id, name, type, docroot, php_version) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-        [account.id, body.name, body.type, docroot, body.php_version ?? account.php_version ?? null],
+        [account.id, body.name, body.type, docroot, phpVersion],
       );
       return res.rows[0]!.id;
     });
@@ -168,7 +175,7 @@ export async function domainRoutes(app: FastifyInstance): Promise<void> {
         domain: body.name,
         docroot,
         kind: 'php',
-        php_version: body.php_version ?? account.php_version ?? undefined,
+        php_version: phpVersion,
         force_https: false,
       }, { timeoutMs: 90_000 });
       if (body.create_dns) {
@@ -210,7 +217,7 @@ export async function domainRoutes(app: FastifyInstance): Promise<void> {
 
   app.patch<{ Params: { id: string }; Body: { php_version?: string; redirect_to?: string | null } }>('/api/v1/domains/:id', async (req, reply) => {
     const actor = requireRole(req, 'admin', 'reseller', 'client');
-    const body = z.object({ php_version: z.string().regex(/^8\.\d$/).optional(), redirect_to: z.string().max(500).nullable().optional() }).parse(req.body ?? {});
+    const body = z.object({ php_version: z.string().regex(/^\d+\.\d+$/).optional(), redirect_to: z.string().max(500).nullable().optional() }).parse(req.body ?? {});
     const res = await query<{ id: string; account_id: string; name: string; node_id: string; username: string }>(
       'SELECT d.id, d.account_id, d.name, a.node_id, a.username FROM domains d JOIN accounts a ON a.id = d.account_id WHERE d.id = $1',
       [req.params.id],
@@ -220,8 +227,11 @@ export async function domainRoutes(app: FastifyInstance): Promise<void> {
     const account = await resolveAccount(req, domain.account_id);
     const node = await getAgentNode(account.node_id);
     if (body.php_version) {
-      await query('UPDATE domains SET php_version = $2 WHERE id = $1', [domain.id, body.php_version]);
-      await agentCall(node, 'sites.php_version', { domain: domain.name, php_version: body.php_version }, { timeoutMs: 90_000 });
+      const phpVersion = choosePhpVersion(body.php_version, null, await phpVersionsForNode(account.node_id));
+      if (!phpVersion) throw badRequest('No PHP-FPM version is installed on this node');
+      await query('UPDATE domains SET php_version = $2 WHERE id = $1', [domain.id, phpVersion]);
+      await agentCall(node, 'sites.php_version', { domain: domain.name, php_version: phpVersion }, { timeoutMs: 90_000 });
+      await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'domain.php_version', targetType: 'domain', targetId: domain.id, accountId: account.id, nodeId: account.node_id, metadata: { php_version: phpVersion } });
     }
     if (body.redirect_to !== undefined) {
       if (body.redirect_to) {

@@ -199,11 +199,15 @@ pub fn validate_php_version(version: &str) -> AgentResult<String> {
     if v.is_empty() {
         return Ok(String::new());
     }
-    let ok = v.len() == 3
-        && v.starts_with('8')
-        && v.as_bytes()[1] == b'.'
-        && v.as_bytes()[2].is_ascii_digit();
-    if !ok {
+    let mut parts = v.split('.');
+    let major = parts.next().unwrap_or_default();
+    let minor = parts.next().unwrap_or_default();
+    let valid = !major.is_empty()
+        && !minor.is_empty()
+        && major.chars().all(|c| c.is_ascii_digit())
+        && minor.chars().all(|c| c.is_ascii_digit())
+        && parts.next().is_none();
+    if !valid {
         return Err(AgentError::bad_request(
             "invalid_php",
             "PHP version must look like 8.3",

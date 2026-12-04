@@ -330,6 +330,9 @@ function NodeDetail({ node, onClose, onDelete, onReboot }: { node: NodeRow | nul
   const chart = useMemo(() => (history.data?.items ?? []).map((p) => ({ time: new Date(p.captured_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), cpu: p.cpu_percent })), [history.data]);
 
   if (!node) return null;
+  const nodePhpVersions = Array.isArray(node.capabilities.php_versions)
+    ? node.capabilities.php_versions.filter((value): value is string => typeof value === 'string')
+    : [];
   const cpu = Number(node.metrics.cpu_percent ?? 0);
   const memUsed = Number(node.metrics.mem_used_bytes ?? 0);
   const memTotal = Number(node.metrics.mem_total_bytes ?? 0);
@@ -435,7 +438,7 @@ function NodeDetail({ node, onClose, onDelete, onReboot }: { node: NodeRow | nul
           <div className="flex gap-2">
             <Select value={logSource} onChange={(e) => setLogSource(e.target.value)} size="sm" className="w-64">
               <option value="nginx">nginx</option>
-              <option value="php8.5-fpm">PHP 8.5 FPM</option>
+              {nodePhpVersions.map((v) => <option key={v} value={`php${v}-fpm`}>PHP {v} FPM</option>)}
               <option value="postfix">postfix</option>
               <option value="dovecot">dovecot</option>
               <option value="named">named</option>

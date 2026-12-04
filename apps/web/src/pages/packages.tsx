@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Boxes, Check, Cpu, Gauge, HardDrive, Mail, MoreHorizontal, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { api, apiErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { usePhpVersions } from '../lib/use-php-versions';
 import { formatBytes, mbToBytes } from '../lib/utils';
 import { Badge, Button, Card, CardBody, ConfirmDialog, EmptyState, Field, Input, Menu, MenuItem, Modal, PageHeader, Select, Switch, Textarea } from '../components/ui';
 
@@ -34,7 +35,7 @@ interface PackageRow {
 const blank = {
   name: '', description: '', disk_mb: 5120, bandwidth_mb: 102400, max_domains: 3, max_subdomains: 10, max_email: 10,
   max_databases: 5, max_ftp: 3, max_cron: 10, max_processes: 25, cpu_percent: 100, memory_mb: 1024, io_mbps: 25,
-  inode_limit: 100000, php_versions: ['8.5', '8.4'], shell_access: false, price_cents: 500, is_reseller: false,
+  inode_limit: 100000, php_versions: [] as string[], shell_access: false, price_cents: 500, is_reseller: false,
 };
 
 export function PackagesPage() {
@@ -140,6 +141,15 @@ function PackageModal({ open, onOpenChange, initial }: { open: boolean; onOpenCh
   const [form, setForm] = useState<Record<string, unknown>>(initial ? { ...initial } : { ...blank });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const php = usePhpVersions();
+  const versions = php.data?.versions ?? [];
+  const selectedPhp = (form.php_versions as string[] | undefined)?.[0] ?? '';
+
+  useEffect(() => {
+    if (open && versions.length && (!selectedPhp || !versions.includes(selectedPhp))) {
+      setForm((current) => ({ ...current, php_versions: [versions[0]] }));
+    }
+  }, [open, versions, selectedPhp]);
 
   const set = (key: string, value: unknown) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -173,7 +183,7 @@ function PackageModal({ open, onOpenChange, initial }: { open: boolean; onOpenCh
       onOpenChange={onOpenChange}
       title={initial ? `Edit ${initial.name}` : 'Create hosting package'}
       size="lg"
-      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button loading={busy} onClick={() => void submit()} icon={<Check className="h-4 w-4" />}>{initial ? 'Save changes' : 'Create package'}</Button></>}
+      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button loading={busy} onClick={() => void submit()} disabled={!selectedPhp} icon={<Check className="h-4 w-4" />}>{initial ? 'Save changes' : 'Create package'}</Button></>}
     >
       <div className="space-y-4">
         {error && <div className="rounded-xl border border-danger/25 bg-danger-soft px-3 py-2.5 text-[12px] text-danger">{error}</div>}
@@ -205,8 +215,9 @@ function PackageModal({ open, onOpenChange, initial }: { open: boolean; onOpenCh
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="PHP versions">
-            <Select value={(form.php_versions as string[])[0] ?? '8.5'} onChange={(e) => set('php_versions', [e.target.value])}>
-              {['8.5', '8.4', '8.3', '8.2'].map((v) => <option key={v} value={v}>PHP {v}</option>)}
+            <Select value={selectedPhp} onChange={(e) => set('php_versions', [e.target.value])} disabled={!versions.length}>
+              {!versions.length && <option value="">No PHP-FPM version detected</option>}
+              {versions.map((v) => <option key={v} value={v}>PHP {v}</option>)}
             </Select>
           </Field>
           <div className="flex flex-col justify-end gap-2 pb-1">

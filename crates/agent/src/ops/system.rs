@@ -10,9 +10,6 @@ use crate::AppState;
 
 const ALLOWED_SERVICES: &[&str] = &[
     "nginx",
-    "php8.5-fpm",
-    "php8.4-fpm",
-    "php8.3-fpm",
     "postfix",
     "dovecot",
     "named",
@@ -392,7 +389,20 @@ pub async fn services_action(_state: &AppState, params: Value) -> AgentResult<Va
     util::require_root()?;
     let unit = util::str_param(&params, "service")?;
     let action = util::str_param(&params, "action")?;
-    if !ALLOWED_SERVICES.contains(&unit.as_str()) {
+    let php_unit = unit
+        .strip_prefix("php")
+        .and_then(|rest| rest.strip_suffix("-fpm"))
+        .is_some_and(|version| {
+            let mut parts = version.split('.');
+            let major = parts.next().unwrap_or_default();
+            let minor = parts.next().unwrap_or_default();
+            !major.is_empty()
+                && !minor.is_empty()
+                && major.chars().all(|c| c.is_ascii_digit())
+                && minor.chars().all(|c| c.is_ascii_digit())
+                && parts.next().is_none()
+        });
+    if !ALLOWED_SERVICES.contains(&unit.as_str()) && !php_unit {
         return Err(AgentError::forbidden(
             "That service is not managed by BPanel",
         ));

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Check, ExternalLink, Globe2, Lock, MoreHorizontal, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { api, apiErrorMessage } from '../lib/api';
 import { formatDate, titleCase } from '../lib/utils';
+import { usePhpVersions } from '../lib/use-php-versions';
 import { Badge, Button, ConfirmDialog, Field, Input, Menu, MenuItem, Modal, PageHeader, Select, Switch } from '../components/ui';
 import { StatusBadge } from '../components/data-table';
 import { DomainSettingsModal } from '../components/domain-settings';
@@ -26,8 +27,15 @@ export function DomainsPage() {
   const [deleting, setDeleting] = useState<DomainRow | null>(null);
   const [phpTarget, setPhpTarget] = useState<DomainRow | null>(null);
   const [settingsTarget, setSettingsTarget] = useState<DomainRow | null>(null);
-  const [phpVersion, setPhpVersion] = useState('8.5');
+  const [phpVersion, setPhpVersion] = useState('');
   const [busy, setBusy] = useState(false);
+  const php = usePhpVersions({ accountId });
+  const phpVersions = php.data?.versions ?? [];
+
+  useEffect(() => {
+    if (!phpTarget || !phpVersions.length) return;
+    setPhpVersion((current) => current && phpVersions.includes(current) ? current : phpVersions[0]!);
+  }, [phpTarget, phpVersions]);
 
   const domains = useQuery({
     queryKey: ['domains', accountId],
@@ -103,7 +111,7 @@ export function DomainsPage() {
             <Menu trigger={<Button variant="ghost" size="icon-sm"><MoreHorizontal className="h-4 w-4" /></Button>}>
               <MenuItem icon={<ExternalLink className="h-3.5 w-3.5" />} onSelect={() => window.open(`https://${d.name}`, '_blank')}>Visit site</MenuItem>
               <MenuItem icon={<ShieldCheck className="h-3.5 w-3.5" />} onSelect={() => setSettingsTarget(d)}>Website settings</MenuItem>
-              <MenuItem icon={<RefreshCw className="h-3.5 w-3.5" />} onSelect={() => { setPhpTarget(d); setPhpVersion(d.php_version ?? '8.5'); }}>Change PHP version</MenuItem>
+              <MenuItem icon={<RefreshCw className="h-3.5 w-3.5" />} onSelect={() => { setPhpTarget(d); setPhpVersion(d.php_version ?? phpVersions[0] ?? ''); }}>Change PHP version</MenuItem>
               <MenuItem icon={<ShieldCheck className="h-3.5 w-3.5" />} onSelect={() => { window.location.href = `/ssl?account=${accountId}`; }}>Manage SSL</MenuItem>
               {d.type !== 'primary' && (
                 <>
@@ -119,12 +127,13 @@ export function DomainsPage() {
         )}
       </div>
 
-      <AddDomainModal open={createOpen} onOpenChange={setCreateOpen} accountId={accountId} onCreated={() => { setCreateOpen(false); void queryClient.invalidateQueries({ queryKey: ['domains'] }); }} />
+      <AddDomainModal open={createOpen} onOpenChange={setCreateOpen} accountId={accountId} phpVersions={phpVersions} onCreated={() => { setCreateOpen(false); void queryClient.invalidateQueries({ queryKey: ['domains'] }); }} />
       <ConfirmDialog open={Boolean(deleting)} onOpenChange={(v) => !v && setDeleting(null)} title={`Remove ${deleting?.name}?`} description="The nginx vhost is deleted. DNS records are removed unless kept manually. Files are not deleted." confirmLabel="Remove domain" loading={busy} onConfirm={remove} />
-      <Modal open={Boolean(phpTarget)} onOpenChange={(v) => !v && setPhpTarget(null)} title="Change PHP version" description={phpTarget?.name} footer={<><Button variant="ghost" onClick={() => setPhpTarget(null)}>Cancel</Button><Button loading={busy} onClick={() => void setPhp()}>Apply</Button></>}>
-        <Field label="PHP version">
-          <Select value={phpVersion} onChange={(e) => setPhpVersion(e.target.value)}>
-            {['8.5', '8.4', '8.3', '8.2'].map((v) => <option key={v} value={v}>PHP {v} (FPM)</option>)}
+      <Modal open={Boolean(phpTarget)} onOpenChange={(v) => !v && setPhpTarget(null)} title="Change PHP version" description={phpTarget?.name} footer={<><Button variant="ghost" onClick={() => setPhpTarget(null)}>Cancel</Button><Button loading={busy} disabled={!phpVersion} onClick={() => void setPhp()}>Apply</Button></>}>
+        <Field label="PHP version" hint={phpVersions.length ? 'Detected on this account’s node.' : 'No PHP-FPM version detected on this node.'}>
+          <Select value={phpVersion} onChange={(e) => setPhpVersion(e.target.value)} disabled={!phpVersions.length}>
+            {!phpVersions.length && <option value="">No PHP-FPM version detected</option>}
+            {phpVersions.map((v) => <option key={v} value={v}>PHP {v} (FPM)</option>)}
           </Select>
         </Field>
       </Modal>
@@ -133,10 +142,18 @@ export function DomainsPage() {
   );
 }
 
-function AddDomainModal({ open, onOpenChange, accountId, onCreated }: { open: boolean; onOpenChange: (v: boolean) => void; accountId: string; onCreated: () => void }) {
-  const [form, setForm] = useState({ name: '', type: 'addon', php_version: '8.5', create_dns: true });
+function AddDomainModal({ open, onOpenChange, accountId, phpVersions, onCreated }: { open: boolean; onOpenChange: (v: boolean) => void; accountId: string; phpVersions: string[]; onCreated: () => void }) {
+  const [form, setForm] = useState({ name: '', type: 'addon', php_version: '', create_dns: true });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || !phpVersions.length) return;
+    setForm((current) => current.php_version && phpVersions.includes(current.php_version)
+      ? current
+      : { ...current, php_version: phpVersions[0]! });
+  }, [open, phpVersions]);
+
   const submit = async () => {
     setBusy(true);
     setError(null);
@@ -151,7 +168,7 @@ function AddDomainModal({ open, onOpenChange, accountId, onCreated }: { open: bo
     }
   };
   return (
-    <Modal open={open} onOpenChange={onOpenChange} title="Add domain" description="Creates a virtual host, document root and optional DNS zone." footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button loading={busy} onClick={() => void submit()} disabled={!form.name} icon={<Check className="h-4 w-4" />}>Create domain</Button></>}>
+    <Modal open={open} onOpenChange={onOpenChange} title="Add domain" description="Creates a virtual host, document root and optional DNS zone." footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button loading={busy} onClick={() => void submit()} disabled={!form.name || !form.php_version} icon={<Check className="h-4 w-4" />}>Create domain</Button></>}>
       <div className="space-y-4">
         {error && <div className="rounded-lg border border-danger/25 bg-danger-soft px-3 py-2 text-[12px] text-danger">{error}</div>}
         <Field label="Domain name" required><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value.toLowerCase() })} placeholder="shop.example.com" /></Field>
@@ -163,9 +180,10 @@ function AddDomainModal({ open, onOpenChange, accountId, onCreated }: { open: bo
               <option value="alias">Alias / parked</option>
             </Select>
           </Field>
-          <Field label="PHP version">
-            <Select value={form.php_version} onChange={(e) => setForm({ ...form, php_version: e.target.value })}>
-              {['8.5', '8.4', '8.3', '8.2'].map((v) => <option key={v} value={v}>PHP {v}</option>)}
+          <Field label="PHP version" hint={phpVersions.length ? 'Detected on this account’s node.' : 'No PHP-FPM version detected on this node.'}>
+            <Select value={form.php_version} onChange={(e) => setForm({ ...form, php_version: e.target.value })} disabled={!phpVersions.length}>
+              {!phpVersions.length && <option value="">No PHP-FPM version detected</option>}
+              {phpVersions.map((v) => <option key={v} value={v}>PHP {v}</option>)}
             </Select>
           </Field>
         </div>

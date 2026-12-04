@@ -125,9 +125,9 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
     );
     const services = await query(
       `SELECT node_id, name, status, last_checked_at FROM services
-       WHERE status <> 'active' AND name = ANY($1::text[])
+       WHERE status <> 'active' AND (name = ANY($1::text[]) OR name LIKE 'php%-fpm')
        ORDER BY last_checked_at DESC LIMIT 10`,
-      [['nginx', 'php8.5-fpm', 'php8.4-fpm', 'php8.3-fpm', 'postfix', 'dovecot', 'bind9', 'named', 'postgresql', 'mariadb', 'mysql']],
+      [['nginx', 'postfix', 'dovecot', 'bind9', 'named', 'postgresql', 'mariadb', 'mysql']],
     );
     const accounts = await query(
       `SELECT a.id, a.username, a.domain, a.status, a.disk_used_mb, a.bandwidth_used_mb, a.created_at, a.suspended_at,

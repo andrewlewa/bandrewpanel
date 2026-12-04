@@ -3,6 +3,7 @@ import { agentCall, getAgentNode, probeNode, type HealthData } from './agent.js'
 import { decrypt, encrypt, randomPassword } from './crypto.js';
 import { agentError, badRequest, notFound } from './errors.js';
 import { withAccountLock } from './locks.js';
+import { choosePhpVersion, normalizePhpVersions } from './php.js';
 
 export interface ProvisionStep {
   step: string;
@@ -90,7 +91,21 @@ async function provisionAccountInner(accountId: string, actorId: string | null):
     throw agentError(`Could not create the system account: ${err instanceof Error ? err.message : 'unknown error'}`);
   }
 
-  const phpVersion = account.php_version ?? pkg?.php_versions?.[0] ?? null;
+  const installedPhp = normalizePhpVersions(caps.php_versions);
+  const requestedPhp = account.php_version ?? pkg?.php_versions?.[0] ?? null;
+  const phpVersion = choosePhpVersion(requestedPhp, pkg?.php_versions ?? [], installedPhp);
+  if (!phpVersion) {
+    steps.push({ step: 'web_vhost', status: 'failed', detail: 'No PHP-FPM version is installed on this node' });
+    await saveSteps(accountId, steps);
+    throw agentError('No PHP-FPM version is installed on this node');
+  }
+  if (phpVersion !== account.php_version) {
+    await query('UPDATE accounts SET php_version = $2 WHERE id = $1', [accountId, phpVersion]);
+    await query('UPDATE domains SET php_version = $2 WHERE account_id = $1', [accountId, phpVersion]);
+    if (requestedPhp && requestedPhp !== phpVersion) {
+      steps.push({ step: 'php_version', status: 'ok', detail: `PHP ${requestedPhp} is not installed; using ${phpVersion}` });
+    }
+  }
   const siteReady = !isMissingCapability(caps, 'nginx');
   if (siteReady) {
     const stillThere = await query<{ status: string }>('SELECT status FROM accounts WHERE id = $1', [accountId]);

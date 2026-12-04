@@ -131,7 +131,6 @@ export type NodeRole = (typeof NODE_ROLES)[number];
 export const DNS_RECORD_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'SRV', 'CAA', 'NS', 'PTR', 'SOA', 'DMARC'] as const;
 export type DnsRecordType = (typeof DNS_RECORD_TYPES)[number];
 
-export const PHP_VERSIONS = ['8.5', '8.4', '8.3', '8.2', '8.1'] as const;
 export const APP_KINDS = ['node', 'python', 'ruby'] as const;
 
 const DOMAIN_RE = /^(?=.{1,253}$)(?!-)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;

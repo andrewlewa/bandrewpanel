@@ -202,7 +202,7 @@ CREATE TABLE IF NOT EXISTS packages (
   io_mbps int NOT NULL DEFAULT 50,
   iops int NOT NULL DEFAULT 1024,
   inode_limit bigint NOT NULL DEFAULT 100000,
-  php_versions text[] NOT NULL DEFAULT '{8.5}',
+  php_versions text[] NOT NULL DEFAULT '{}'::text[],
   shell_access boolean NOT NULL DEFAULT false,
   dedicated_ip boolean NOT NULL DEFAULT false,
   price_cents int NOT NULL DEFAULT 0,

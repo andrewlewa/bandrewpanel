@@ -32,6 +32,11 @@ The interactive installer asks whether to install two optional components:
 - **WP-CLI** for WordPress management (`BPANEL_INSTALL_WP_CLI=1` to pre-answer yes)
 - **ClamAV inbound mail scanning** (`BPANEL_MAIL_AV=1` to pre-answer yes)
 
+It also detects the PHP-FPM versions available from the host's package
+repositories and prompts which ones to install. Pre-answer with
+`BPANEL_PHP_VERSIONS=8.3,8.4`; the panel detects the installed set per node and
+only offers those versions in account, domain and package forms.
+
 ClamAV needs roughly 700 MB of RAM and downloads its signature database during
 installation. On a 1 GB pilot host leave it off until the host is upgraded.
 When enabled, infected messages are rejected at the Milter boundary, before

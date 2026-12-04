@@ -25,6 +25,7 @@ import { wordpressRoutes } from './wordpress.js';
 import { webmailRoutes } from './webmail.js';
 import { hookRoutes } from './hooks.js';
 import { developerRoutes } from './developer.js';
+import { phpRoutes } from './php.js';
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(publicRoutes);
@@ -53,4 +54,5 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(webmailRoutes);
   await app.register(hookRoutes);
   await app.register(developerRoutes);
+  await app.register(phpRoutes);
 }
