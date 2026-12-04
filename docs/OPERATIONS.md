@@ -114,9 +114,9 @@ deletion. If a node has a stale pool from an older version, remove it and run
 ## Job queue and concurrency
 
 Background jobs are stored in PostgreSQL and executed by four workers. Provisioning
-and termination of the same account are serialized by an in-process lock; a
-terminated account cannot be reactivated by an in-flight provision. For a
-multi-instance control plane, replace this with a Redis/Postgres distributed lock.
+and termination of the same account are serialized by a PostgreSQL advisory lock,
+so the API can run more than one replica. A terminated account cannot be
+reactivated by an in-flight provision.
 
 ## Upgrades and rollback
 

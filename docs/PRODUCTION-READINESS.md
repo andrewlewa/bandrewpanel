@@ -49,11 +49,13 @@ Limits and residual risk:
 
 - The agent is root by necessity. Isolate node 8443 on a private network; a
   compromised control plane can perform any agent operation.
-- The account provisioning/termination lock is process-local. Use one API
-  instance or replace it with a distributed lock before horizontal scaling.
+- Account provisioning/termination is serialized by a PostgreSQL advisory lock,
+  so multiple API replicas cannot mutate the same account concurrently.
 - Webmail uses IMAPS with a per-mailbox password and disables certificate
   verification for node-local self-signed IMAP certificates. On public nodes,
   install a trusted mail certificate and tighten the IMAP TLS policy.
+- A Redis outage degrades rate limits but does not block requests; the advisory
+  lock remains available through PostgreSQL.
 - No external penetration test or sustained load test has been performed yet.
 - No WAF rule marketplace, malware daemon or groupware server is bundled.
 - Backups are not immutable; protect the backup destination and test restores.
@@ -75,6 +77,7 @@ Limits and residual risk:
 1. Load test 50–100 concurrent accounts and a 1–5 GB file upload.
 2. Run an external penetration test and a mail-deliverability audit.
 3. Implement migration/transfer and full-server backup.
-4. Add a second API instance with a Postgres advisory lock or Redis lease.
+4. Add a second API instance and verify the PostgreSQL advisory lock and job
+   workers under concurrent load.
 5. Package ClamAV/SpamAssassin/ModSecurity as optional node profiles.
 6. Add CalDAV/CardDAV if groupware is a product requirement.

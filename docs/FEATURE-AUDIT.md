@@ -97,5 +97,4 @@ These are not cosmetic; they must be resolved before calling the inventory
 6. ModSecurity/WAF rule management, ClamAV packaging, WebDAV/Web Disk.
 7. Reseller-facing advanced ACL UI and bulk account operations.
 8. PHP extension manager, Composer/Perl helpers, image tools.
-9. Multi-instance distributed locks (current lock is process-local).
-10. Formal external penetration test and load test.
+9. Formal external penetration test and load test.

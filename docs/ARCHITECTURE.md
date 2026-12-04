@@ -9,7 +9,7 @@
 - **Validation** — Zod schemas on every route, shared schemas in `packages/shared`.
 - **Durability** — migrations run at startup in filename order; jobs are persisted and picked up by a worker pool.
 - **Rate limiting** — `@fastify/rate-limit` uses Redis when `REDIS_URL` is set; a cache outage degrades to per-process limits instead of blocking the panel.
-- **Concurrency** — provisioning and termination are serialized per account; the current lock is process-local (replace with a distributed lease before running multiple API replicas).
+- **Concurrency** — provisioning and termination are serialized per account with a PostgreSQL advisory lock, so multiple API replicas can share the same database safely.
 - **Observability** — structured Pino logs, security events, audit hash chain, node resource samples.
 
 ## Node agent
