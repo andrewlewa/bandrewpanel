@@ -269,7 +269,7 @@ server {
 
     # Do not let the SPA fallback answer scans for secrets or archives.
     location ~ /\.(?!well-known) { deny all; }
-    location ~* \.(?:sql|bak|old|env|ini|log)$ { deny all; }
+    location ~* ^/(?:database|dump|backup)\.(?:sql|zip|tar|gz)$ { deny all; }
 
     location / {
         proxy_pass http://127.0.0.1:7000;
