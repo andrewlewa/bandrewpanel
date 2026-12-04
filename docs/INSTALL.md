@@ -10,7 +10,8 @@ nodes run only the agent.
 - A hostname with an A/AAAA record pointing at the server (for HTTPS)
 - At least 1 GB RAM with 2 GB swap for a pilot, 2 GB+ RAM recommended; 10 GB free disk
 - Ports 80/443 open to users; 8443 reachable only from the control plane. Open the
-  mail, DNS and FTP ports only when those features are exposed.
+  mail, DNS and FTP ports only when those features are exposed. FTP passive mode
+  uses TCP 40000–40100.
 
 ## Private repository
 

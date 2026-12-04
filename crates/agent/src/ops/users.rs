@@ -337,6 +337,11 @@ pub async fn delete(state: &AppState, params: Value) -> AgentResult<Value> {
             util::truncate(String::from_utf8_lossy(&out.stderr).trim(), 500)
         )));
     }
+    // userdel leaves a spooled crontab behind; remove the panel-managed one so
+    // a recreated account can never inherit an old job.
+    let cron_path = PathBuf::from("/var/spool/cron/crontabs").join(&username);
+    let _ = tokio::fs::remove_file(&cron_path).await;
+    let _ = util::run("systemctl", ["reload", "cron"]).await;
     let _ = util::run("systemctl", ["stop", &format!("bpanel-app-{username}*")]).await;
     remove_php_pools(state, &username).await;
     let _ = std::fs::remove_file(state.config.state_dir.join("suspended").join(&username));
