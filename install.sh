@@ -66,7 +66,7 @@ apt-get update -y
 apt-get install -y --no-install-recommends \
   curl ca-certificates git build-essential pkg-config libssl-dev jq openssl \
   postgresql redis-server nginx certbot python3-certbot-nginx nftables quota \
-  rclone zip unzip rsync ufw
+  rclone zip unzip rsync ufw fail2ban
 
 # Hosting services. Meta packages keep this portable across Ubuntu releases.
 apt-get install -y --no-install-recommends \
@@ -307,6 +307,17 @@ fi
 systemctl daemon-reload
 systemctl enable --now bpanel-agent
 systemctl enable --now bpanel-api
+
+if command -v fail2ban-client >/dev/null 2>&1 && [[ ! -e /etc/fail2ban/jail.local ]]; then
+  cat > /etc/fail2ban/jail.local <<'EOF'
+[sshd]
+enabled = true
+maxretry = 5
+findtime = 10m
+bantime = 1h
+EOF
+  systemctl enable --now fail2ban
+fi
 
 echo "[BPanel] Waiting for the API health check…"
 for _ in $(seq 1 40); do
