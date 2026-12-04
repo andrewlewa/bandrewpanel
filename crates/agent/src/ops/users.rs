@@ -214,7 +214,9 @@ pub async fn create(state: &AppState, params: Value) -> AgentResult<Value> {
         let web_gid = group_gid("www-data").unwrap_or(gid);
         util::set_owner(&existing_home, uid, web_gid)?;
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&existing_home, std::fs::Permissions::from_mode(0o750));
+        // The web server must traverse the home directory to reach public_html.
+        // Keep the home itself unlistable, while public_html stays 0750 and group-owned by www-data.
+        let _ = std::fs::set_permissions(&existing_home, std::fs::Permissions::from_mode(0o751));
         let limits = apply_limits(&username, uid, &limits_from(&params))?;
         let quota_mb = params.get("quota_mb").and_then(|v| v.as_u64()).unwrap_or(0);
         let (quota_applied, quota_message) = apply_quota(&existing_home, &username, quota_mb).await;
@@ -277,7 +279,8 @@ pub async fn create(state: &AppState, params: Value) -> AgentResult<Value> {
     }
     util::set_owner(&home, uid, web_gid)?;
     use std::os::unix::fs::PermissionsExt;
-    let _ = std::fs::set_permissions(&home, std::fs::Permissions::from_mode(0o750));
+    // Allow traversal to public_html without allowing directory listings.
+    let _ = std::fs::set_permissions(&home, std::fs::Permissions::from_mode(0o751));
 
     let limits = apply_limits(&username, uid, &limits_from(&params))?;
     let quota_mb = params.get("quota_mb").and_then(|v| v.as_u64()).unwrap_or(0);
