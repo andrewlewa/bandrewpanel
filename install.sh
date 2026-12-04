@@ -315,6 +315,10 @@ if ! curl -fsS -m 3 http://127.0.0.1:7000/healthz >/dev/null 2>&1; then
   exit 1
 fi
 
+install -m 0755 "$APP_DIR/deploy/bpanel-backup.sh" /usr/local/sbin/bpanel-backup
+echo "15 3 * * * root /usr/local/sbin/bpanel-backup >/dev/null 2>&1" > /etc/cron.d/bpanel-backup
+chmod 0644 /etc/cron.d/bpanel-backup
+
 cat > /root/.bpanel-credentials <<EOF
 BPanel URL: $PUBLIC_URL
 Admin email: $ADMIN_EMAIL
