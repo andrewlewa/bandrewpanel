@@ -21,7 +21,7 @@ import {
 import { api, apiErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatBytes, formatDate, relativeTime } from '../lib/utils';
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, ConfirmDialog, Field, Input, Menu, MenuItem, Modal, PageHeader, Select, Textarea } from '../components/ui';
+import { Badge, Button, Card, CardBody, CardHeader, CardTitle, CodeSurface, ConfirmDialog, Field, Input, Menu, MenuItem, Modal, PageHeader, PageTabs, Select, Textarea } from '../components/ui';
 import { AccountPicker, useSelectedAccount } from '../components/account-picker';
 
 interface MailDomain { id: string; domain: string; account_count: number; used_mb: number; catch_all: string | null; routing?: string; spam_enabled?: boolean; metadata?: { remote_host?: string } }
@@ -123,16 +123,12 @@ export function MailPage() {
         }
       />
 
-      <div className="mb-4 flex gap-1 overflow-x-auto border-b border-border">
-        {tabs.map(([key, label]) => (
-          <button key={key} onClick={() => setTab(key)} className={`-mb-px whitespace-nowrap border-b-2 px-3 pb-2.5 text-[12.5px] font-medium transition ${tab === key ? 'border-primary text-foreground' : 'border-transparent text-muted hover:text-foreground'}`}>{label}</button>
-        ))}
-      </div>
+      <PageTabs className="mb-4" value={tab} onChange={setTab} items={tabs.map(([value, label]) => ({ value, label }))} />
 
       {tab === 'mailboxes' && (
-        <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+        <div className="grid items-start gap-4 lg:grid-cols-[1fr_320px]">
           <Card className="overflow-hidden">
-            <CardHeader action={<Badge tone="neutral">{mail.data?.accounts.length ?? 0} accounts</Badge>}><CardTitle subtitle="IMAP / POP3 mailboxes">Mailboxes</CardTitle></CardHeader>
+            <CardHeader action={<Badge tone="neutral">{mail.data?.accounts.length ?? 0} {Number(mail.data?.accounts.length ?? 0) === 1 ? 'mailbox' : 'mailboxes'}</Badge>}><CardTitle subtitle="IMAP / POP3 mailboxes">Mailboxes</CardTitle></CardHeader>
             <div className="divide-y divide-border">
               {mail.data?.accounts.map((m) => (
                 <div key={m.id} className="flex items-center gap-3 px-5 py-3">
@@ -163,7 +159,7 @@ export function MailPage() {
                     <AtSign className="h-3.5 w-3.5 text-muted" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[12px] font-medium">{d.domain}</p>
-                      <p className="text-[10px] text-muted">{d.account_count} mailboxes · {formatBytes(d.used_mb * 1024 * 1024)}</p>
+                      <p className="text-[10px] text-muted">{d.account_count} {d.account_count === 1 ? 'mailbox' : 'mailboxes'} · {formatBytes(d.used_mb * 1024 * 1024)}</p>
                     </div>
                     <Badge tone={d.routing === 'remote' ? 'info' : 'neutral'}>{d.routing === 'remote' ? 'Remote' : 'Local'}</Badge>
                     <button onClick={() => setRoutingTarget(d)} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-foreground" title="Routing"><Send className="h-3 w-3" /></button>
@@ -317,7 +313,7 @@ export function MailPage() {
             <CardTitle subtitle={`${queue.data?.count ?? 0} messages queued`}>Mail queue</CardTitle>
           </CardHeader>
           <CardBody>
-            <pre className="max-h-[420px] overflow-auto rounded-xl border border-border bg-[#070a10] p-4 font-mono text-[10.5px] leading-relaxed text-[#c9d4e5]">{queue.data?.raw || 'Queue is empty.'}</pre>
+            <CodeSurface className="max-h-[420px] text-[10.5px]">{queue.data?.raw || 'Queue is empty.'}</CodeSurface>
           </CardBody>
         </Card>
       )}

@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { Check, Globe2, Paintbrush, Server, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, apiErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Field, Input, PageHeader, Select, Skeleton } from '../components/ui';
+import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Field, Input, PageHeader, PageTabs, Select, Skeleton } from '../components/ui';
 
 type Settings = Record<string, unknown>;
 
@@ -50,15 +50,21 @@ export function SettingsPage() {
     <>
       <PageHeader
         title="Settings"
-        description="Branding, security policy and server defaults for this control plane."
+        description="Branding, security policy, server defaults and update channel for this control plane."
         actions={<Button loading={busy} onClick={() => void save()} icon={<Check className="h-4 w-4" />}>Save changes</Button>}
       />
 
-      <div className="mb-4 flex gap-1 overflow-x-auto border-b border-border">
-        {([['branding', 'Branding'], ['security', 'Security policy'], ['server', 'Server'], ['updates', 'Updates']] as const).map(([key, label]) => (
-          <button key={key} onClick={() => setTab(key)} className={`-mb-px whitespace-nowrap border-b-2 px-3 pb-2.5 text-[12.5px] font-medium ${tab === key ? 'border-primary text-foreground' : 'border-transparent text-muted'}`}>{label}</button>
-        ))}
-      </div>
+      <PageTabs
+        className="mb-4"
+        value={tab}
+        onChange={setTab}
+        items={[
+          { value: 'branding', label: 'Branding' },
+          { value: 'security', label: 'Security policy' },
+          { value: 'server', label: 'Server' },
+          { value: 'updates', label: 'Updates' },
+        ]}
+      />
 
       {tab === 'branding' && (
         <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
@@ -78,7 +84,7 @@ export function SettingsPage() {
             <CardHeader><CardTitle subtitle="Preview">Live theme</CardTitle></CardHeader>
             <CardBody className="space-y-3">
               <div className="rounded-xl border border-border p-4">
-                <div className="mb-2 h-8 w-8 rounded-lg" style={{ background: val('branding.accent') || '#F97316' }} />
+                <div className="mb-2 grid h-8 w-8 place-items-center rounded-lg text-[14px] font-semibold text-[#111]" style={{ background: val('branding.accent') || '#F97316' }}>B</div>
                 <p className="text-sm font-semibold">{val('branding.panel_name') || 'BPanel'}</p>
                 <p className="text-[11px] text-muted">{val('branding.footer_text') || 'Hosting control panel'}</p>
               </div>

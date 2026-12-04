@@ -33,7 +33,7 @@ export function DataTable<T>({
   footer?: ReactNode;
 }) {
   return (
-    <div className={cn('overflow-hidden rounded-2xl border border-border bg-surface', className)}>
+    <div className={cn('overflow-hidden rounded-xl border border-border bg-surface', className)}>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] border-collapse text-left">
           <thead>
@@ -69,8 +69,15 @@ export function DataTable<T>({
                   <tr
                     key={rowKey(row)}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
+                    onKeyDown={onRowClick ? (event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        onRowClick(row);
+                      }
+                    } : undefined}
+                    tabIndex={onRowClick ? 0 : undefined}
                     className={cn(
-                      'border-b border-border/70 last:border-0 transition-colors',
+                      'border-b border-border/70 last:border-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40',
                       onRowClick && 'cursor-pointer hover:bg-surface-2/70',
                     )}
                   >

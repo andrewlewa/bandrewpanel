@@ -19,7 +19,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 import { cn, initials, relativeTime, statusTone } from '../lib/utils';
-import { navigationFor, pageTitles } from './nav';
+import { navigationFor, pageArchetypes, pageTitles } from './nav';
 import { BrandMark, BrandWordmark } from './brand';
 import { Badge, Button, Dot, Modal, Tooltip } from './ui';
 
@@ -69,14 +69,13 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                   onClick={onNavigate}
                   className={({ isActive }) =>
                     cn(
-                      'group relative flex items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-[13px] font-medium transition-colors',
+                      'group flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-[13px] font-medium transition-colors',
                       isActive ? 'bg-[var(--sidebar-active)] text-primary' : 'text-muted hover:bg-surface-2 hover:text-foreground',
                     )
                   }
                 >
                   {({ isActive }) => (
                     <>
-                      {isActive && <span className="absolute -left-3 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-primary" />}
                       <item.icon className={cn('h-[17px] w-[17px] shrink-0', isActive ? 'text-primary' : 'text-muted-soft group-hover:text-foreground')} strokeWidth={1.8} />
                       <span className="truncate">{item.label}</span>
                     </>
@@ -205,6 +204,7 @@ export function Shell() {
   const segments = location.pathname.split('/').filter(Boolean);
   const pageKey = segments[0] ?? 'dashboard';
   const pageTitle = pageTitles[pageKey] ?? 'Dashboard';
+  const archetype = pageKey === 'accounts' && segments[1] ? 'detail' : pageArchetypes[pageKey] ?? 'index';
 
   const { data: notifications, refetch: refetchNotifications } = useQuery({
     queryKey: ['notifications'],
@@ -306,7 +306,7 @@ export function Shell() {
             </div>
             <Button
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               onClick={async () => {
                 await logout();
                 navigate('/login');
@@ -328,7 +328,7 @@ export function Shell() {
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-[1560px] px-4 py-6 lg:px-8 lg:py-8">
+        <main data-page={pageKey} data-archetype={archetype} className="mx-auto w-full max-w-[1560px] px-4 py-6 lg:px-8 lg:py-8">
           <Outlet />
         </main>
       </div>

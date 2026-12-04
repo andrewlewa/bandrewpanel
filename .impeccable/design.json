@@ -1,0 +1,623 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T13:59:03.771335Z",
+  "title": "Design System: BPanel",
+  "extensions": {
+    "colorMeta": {
+      "control-ink": {
+        "role": "neutral",
+        "displayName": "Control Ink",
+        "canonical": "#111111",
+        "tonalRamp": [
+          "#242424",
+          "#3d3d3d",
+          "#575757",
+          "#707070",
+          "#8c8c8c",
+          "#a8a8a8",
+          "#c7c7c7",
+          "#e6e6e6"
+        ]
+      },
+      "sidebar-charcoal": {
+        "role": "neutral",
+        "displayName": "Deep Charcoal",
+        "canonical": "#141414",
+        "tonalRamp": [
+          "#242424",
+          "#3d3d3d",
+          "#575757",
+          "#707070",
+          "#8c8c8c",
+          "#a8a8a8",
+          "#c7c7c7",
+          "#e6e6e6"
+        ]
+      },
+      "panel-charcoal": {
+        "role": "neutral",
+        "displayName": "Charcoal Panel",
+        "canonical": "#1a1a1a",
+        "tonalRamp": [
+          "#242424",
+          "#3d3d3d",
+          "#575757",
+          "#707070",
+          "#8c8c8c",
+          "#a8a8a8",
+          "#c7c7c7",
+          "#e6e6e6"
+        ]
+      },
+      "graphite-input": {
+        "role": "neutral",
+        "displayName": "Graphite Input",
+        "canonical": "#202020",
+        "tonalRamp": [
+          "#242424",
+          "#3d3d3d",
+          "#575757",
+          "#707070",
+          "#8c8c8c",
+          "#a8a8a8",
+          "#c7c7c7",
+          "#e6e6e6"
+        ]
+      },
+      "raised-graphite": {
+        "role": "neutral",
+        "displayName": "Raised Graphite",
+        "canonical": "#262626",
+        "tonalRamp": [
+          "#242424",
+          "#3d3d3d",
+          "#575757",
+          "#707070",
+          "#8c8c8c",
+          "#a8a8a8",
+          "#c7c7c7",
+          "#e6e6e6"
+        ]
+      },
+      "hairline-graphite": {
+        "role": "neutral",
+        "displayName": "Hairline Graphite",
+        "canonical": "#303030",
+        "tonalRamp": [
+          "#242424",
+          "#3d3d3d",
+          "#575757",
+          "#707070",
+          "#8c8c8c",
+          "#a8a8a8",
+          "#c7c7c7",
+          "#e6e6e6"
+        ]
+      },
+      "structural-graphite": {
+        "role": "neutral",
+        "displayName": "Structural Graphite",
+        "canonical": "#3f3f46",
+        "tonalRamp": [
+          "#222225",
+          "#3a3a40",
+          "#52525b",
+          "#6a6a76",
+          "#868692",
+          "#a4a4ad",
+          "#c4c4c9",
+          "#e5e5e6"
+        ]
+      },
+      "paper-white": {
+        "role": "neutral",
+        "displayName": "Paper White",
+        "canonical": "#f5f5f5",
+        "tonalRamp": [
+          "#242424",
+          "#3d3d3d",
+          "#575757",
+          "#707070",
+          "#8c8c8c",
+          "#a8a8a8",
+          "#c7c7c7",
+          "#e6e6e6"
+        ]
+      },
+      "ash-gray": {
+        "role": "neutral",
+        "displayName": "Ash Gray",
+        "canonical": "#a1a1aa",
+        "tonalRamp": [
+          "#222225",
+          "#3a3a40",
+          "#52525b",
+          "#6b6b76",
+          "#868692",
+          "#a4a4ad",
+          "#c5c5c9",
+          "#e5e5e6"
+        ]
+      },
+      "dim-ash": {
+        "role": "neutral",
+        "displayName": "Dim Ash",
+        "canonical": "#8e8e97",
+        "tonalRamp": [
+          "#222225",
+          "#3b3b40",
+          "#53535a",
+          "#6c6c75",
+          "#878791",
+          "#a5a5ac",
+          "#c5c5c9",
+          "#e5e5e6"
+        ]
+      },
+      "ember-orange": {
+        "role": "primary",
+        "displayName": "Ember Orange",
+        "canonical": "#f97316",
+        "tonalRamp": [
+          "#411e07",
+          "#773303",
+          "#a94804",
+          "#db5d06",
+          "#f9791f",
+          "#fb9956",
+          "#f3bf9b",
+          "#f5e3d6"
+        ]
+      },
+      "ember-glow": {
+        "role": "primary",
+        "displayName": "Ember Glow",
+        "canonical": "#fb923c",
+        "tonalRamp": [
+          "#412106",
+          "#783702",
+          "#aa4e03",
+          "#dc6505",
+          "#fa811e",
+          "#fca055",
+          "#f4c29a",
+          "#f5e4d6"
+        ]
+      },
+      "ink-on-ember": {
+        "role": "primary",
+        "displayName": "Ink on Ember",
+        "canonical": "#111111",
+        "tonalRamp": [
+          "#242424",
+          "#3d3d3d",
+          "#575757",
+          "#707070",
+          "#8c8c8c",
+          "#a8a8a8",
+          "#c7c7c7",
+          "#e6e6e6"
+        ]
+      },
+      "ember-wash": {
+        "role": "primary",
+        "displayName": "Ember Wash",
+        "canonical": "rgba(249, 115, 22, 0.12)",
+        "tonalRamp": [
+          "#411e07",
+          "#773303",
+          "#a94804",
+          "#db5d06",
+          "#f9791f",
+          "#fb9956",
+          "#f3bf9b",
+          "#f5e3d6"
+        ]
+      },
+      "ember-active-wash": {
+        "role": "primary",
+        "displayName": "Ember Active Wash",
+        "canonical": "rgba(249, 115, 22, 0.1)",
+        "tonalRamp": [
+          "#411e07",
+          "#773303",
+          "#a94804",
+          "#db5d06",
+          "#f9791f",
+          "#fb9956",
+          "#f3bf9b",
+          "#f5e3d6"
+        ]
+      },
+      "focus-ring": {
+        "role": "primary",
+        "displayName": "Focus Ring",
+        "canonical": "rgba(249, 115, 22, 0.35)",
+        "tonalRamp": [
+          "#411e07",
+          "#773303",
+          "#a94804",
+          "#db5d06",
+          "#f9791f",
+          "#fb9956",
+          "#f3bf9b",
+          "#f5e3d6"
+        ]
+      },
+      "healthy-green": {
+        "role": "success",
+        "displayName": "Healthy Green",
+        "canonical": "#4ade80",
+        "tonalRamp": [
+          "#0e391e",
+          "#136832",
+          "#1b9346",
+          "#23be5b",
+          "#3ddc77",
+          "#6ce498",
+          "#a7e7be",
+          "#daf1e3"
+        ]
+      },
+      "healthy-wash": {
+        "role": "success",
+        "displayName": "Healthy Wash",
+        "canonical": "rgba(74, 222, 128, 0.1)",
+        "tonalRamp": [
+          "#0e391e",
+          "#136832",
+          "#1b9346",
+          "#23be5b",
+          "#3ddc77",
+          "#6ce498",
+          "#a7e7be",
+          "#daf1e3"
+        ]
+      },
+      "amber-alert": {
+        "role": "warning",
+        "displayName": "Amber Alert",
+        "canonical": "#fbbf24",
+        "tonalRamp": [
+          "#413106",
+          "#785702",
+          "#aa7c03",
+          "#dca004",
+          "#fbbd1e",
+          "#fccd55",
+          "#f4db9a",
+          "#f5ecd6"
+        ]
+      },
+      "amber-wash": {
+        "role": "warning",
+        "displayName": "Amber Wash",
+        "canonical": "rgba(251, 191, 36, 0.1)",
+        "tonalRamp": [
+          "#413106",
+          "#785702",
+          "#aa7c03",
+          "#dca004",
+          "#fbbd1e",
+          "#fccd55",
+          "#f4db9a",
+          "#f5ecd6"
+        ]
+      },
+      "signal-red": {
+        "role": "danger",
+        "displayName": "Signal Red",
+        "canonical": "#f87171",
+        "tonalRamp": [
+          "#400808",
+          "#750606",
+          "#a50808",
+          "#d60b0b",
+          "#f42424",
+          "#f75a5a",
+          "#f19d9d",
+          "#f4d7d7"
+        ]
+      },
+      "red-wash": {
+        "role": "danger",
+        "displayName": "Red Wash",
+        "canonical": "rgba(248, 113, 113, 0.1)",
+        "tonalRamp": [
+          "#400808",
+          "#750606",
+          "#a50808",
+          "#d60b0b",
+          "#f42424",
+          "#f75a5a",
+          "#f19d9d",
+          "#f4d7d7"
+        ]
+      },
+      "code-surface": {
+        "role": "neutral",
+        "displayName": "Code Surface",
+        "canonical": "#0b0b0d",
+        "tonalRamp": [
+          "#212126",
+          "#383842",
+          "#4f4f5e",
+          "#67677a",
+          "#838396",
+          "#a1a1b0",
+          "#c3c3cb",
+          "#e4e4e7"
+        ]
+      },
+      "code-foreground": {
+        "role": "neutral",
+        "displayName": "Code Foreground",
+        "canonical": "#d4d4d8",
+        "tonalRamp": [
+          "#222225",
+          "#3a3a40",
+          "#52525b",
+          "#6b6b76",
+          "#878792",
+          "#a4a4ad",
+          "#c5c5c9",
+          "#e5e5e6"
+        ]
+      },
+      "code-muted": {
+        "role": "neutral",
+        "displayName": "Code Muted",
+        "canonical": "#8e8e97",
+        "tonalRamp": [
+          "#222225",
+          "#3b3b40",
+          "#53535a",
+          "#6c6c75",
+          "#878791",
+          "#a5a5ac",
+          "#c5c5c9",
+          "#e5e5e6"
+        ]
+      },
+      "code-danger": {
+        "role": "danger",
+        "displayName": "Code Danger",
+        "canonical": "#fca5a5",
+        "tonalRamp": [
+          "#400707",
+          "#760404",
+          "#a80606",
+          "#d90707",
+          "#f82121",
+          "#f95757",
+          "#f29b9b",
+          "#f4d7d7"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Login hero and rare large statements."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page titles and primary section anchors."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card titles, dialog titles and compact section headers."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Working descriptions, tables, form copy and dense operational reading."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Eyebrows, metadata groups, table headers and uppercase tags."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card-inset",
+        "value": "0 1px 0 rgba(255, 255, 255, 0.03) inset",
+        "purpose": "Quiet top-edge highlight on flat cards."
+      },
+      {
+        "name": "popover-depth",
+        "value": "0 24px 64px -24px rgba(0, 0, 0, 0.85)",
+        "purpose": "Menus, dialogs and floating surfaces only."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control",
+        "value": "150ms ease",
+        "purpose": "Default hover, border and background transitions."
+      },
+      {
+        "name": "fade-up",
+        "value": "300ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Page and first-run entrance motion."
+      },
+      {
+        "name": "progress",
+        "value": "700ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Progress ring and capacity changes."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single decisive action on a surface.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">New account</button>",
+      "css": ".ds-btn-primary { display:inline-flex; align-items:center; justify-content:center; height:40px; padding:0 16px; border:0; border-radius:10px; background:var(--primary); color:var(--primary-foreground); font-family:var(--font-sans); font-size:14px; font-weight:500; line-height:1; cursor:pointer; transition:background-color 150ms ease, transform 150ms ease; } .ds-btn-primary:hover { background:var(--primary-hover); } .ds-btn-primary:active { transform:scale(.985); } .ds-btn-primary:focus-visible { outline:2px solid var(--primary); outline-offset:2px; } .ds-btn-primary:disabled { opacity:.5; pointer-events:none; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "A quieter action that supports the primary decision.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Manage fleet</button>",
+      "css": ".ds-btn-secondary { display:inline-flex; align-items:center; justify-content:center; height:40px; padding:0 16px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2); color:var(--foreground); font-family:var(--font-sans); font-size:14px; font-weight:500; line-height:1; cursor:pointer; transition:background-color 150ms ease, border-color 150ms ease; } .ds-btn-secondary:hover { background:var(--surface-3); border-color:var(--border-strong); } .ds-btn-secondary:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Compact account and configuration input with an orange focus ring.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Email address</span><input class=\"ds-input\" type=\"email\" placeholder=\"you@company.com\"></label>",
+      "css": ".ds-field { display:flex; flex-direction:column; gap:6px; font-family:var(--font-sans); } .ds-field-label { color:var(--foreground); font-size:13px; font-weight:500; } .ds-input { height:40px; width:100%; box-sizing:border-box; padding:0 12px; border:1px solid var(--border); border-radius:10px; background:color-mix(in srgb, var(--surface-2) 70%, transparent); color:var(--foreground); font-family:var(--font-sans); font-size:14px; outline:none; transition:border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease; } .ds-input::placeholder { color:var(--muted); } .ds-input:focus { border-color:color-mix(in srgb, var(--primary) 60%, transparent); background:var(--surface); box-shadow:0 0 0 4px var(--primary-soft); }"
+    },
+    {
+      "name": "Panel Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "The base working container: flat, bordered and one tonal step above the canvas.",
+      "html": "<section class=\"ds-card\"><div class=\"ds-card-head\"><h3>Fleet</h3><span class=\"ds-badge ds-badge-success\">1/1 online</span></div><p class=\"ds-card-copy\">All web, mail and DNS roles are responding.</p></section>",
+      "css": ".ds-card { box-sizing:border-box; padding:20px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--foreground); box-shadow:0 1px 0 rgba(255,255,255,.03) inset; font-family:var(--font-sans); } .ds-card-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:14px; border-bottom:1px solid var(--border); } .ds-card-head h3 { margin:0; font-size:15px; font-weight:600; letter-spacing:-.01em; } .ds-card-copy { margin:14px 0 0; color:var(--muted); font-size:13px; line-height:1.5; } .ds-badge { display:inline-flex; align-items:center; gap:6px; padding:2px 10px; border:1px solid color-mix(in srgb, var(--success) 20%, transparent); border-radius:9999px; background:var(--success-soft); color:var(--success); font-family:var(--font-sans); font-size:11px; font-weight:500; line-height:1.4; white-space:nowrap; }"
+    },
+    {
+      "name": "Active Navigation Item",
+      "kind": "nav",
+      "refersTo": "navigation-active",
+      "description": "The current section, marked with a tinted surface and Ember Orange text/icon treatment.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item ds-nav-active\" href=\"#\"><span>Dashboard</span></a><a class=\"ds-nav-item\" href=\"#\"><span>Accounts</span></a></nav>",
+      "css": ".ds-nav { display:flex; flex-direction:column; gap:2px; width:220px; padding:8px; background:var(--sidebar); font-family:var(--font-sans); } .ds-nav-item { position:relative; display:flex; align-items:center; gap:10px; padding:7px 10px; border-radius:10px; color:var(--muted); font-size:13px; font-weight:500; text-decoration:none; } .ds-nav-item:hover { background:var(--surface-2); color:var(--foreground); } .ds-nav-active { background:var(--sidebar-active); color:var(--primary); }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Compact semantic status with text, not color alone.",
+      "html": "<span class=\"ds-badge ds-badge-success\"><span class=\"ds-badge-dot\"></span>Online</span>",
+      "css": ".ds-badge { display:inline-flex; align-items:center; gap:6px; padding:2px 10px; border:1px solid color-mix(in srgb, var(--success) 20%, transparent); border-radius:9999px; background:var(--success-soft); color:var(--success); font-family:var(--font-sans); font-size:11px; font-weight:500; line-height:1.4; white-space:nowrap; } .ds-badge-dot { width:6px; height:6px; border-radius:9999px; background:currentColor; }"
+    },
+    {
+      "name": "Modal Surface",
+      "kind": "custom",
+      "refersTo": "modal",
+      "description": "A dismissible surface with a clear header, scrollable body and one footer decision.",
+      "html": "<section class=\"ds-modal\"><header class=\"ds-modal-head\"><div><h3>New account</h3><p>Provision a hosting account on this node.</p></div><button class=\"ds-modal-close\" type=\"button\" aria-label=\"Close\">×</button></header><div class=\"ds-modal-body\">One primary action belongs in the footer.</div><footer class=\"ds-modal-foot\"><button class=\"ds-btn-secondary\" type=\"button\">Cancel</button><button class=\"ds-btn-primary\" type=\"button\">Create account</button></footer></section>",
+      "css": ".ds-modal { width:min(512px,100%); overflow:hidden; border:1px solid var(--border); border-radius:14px; background:var(--surface); color:var(--foreground); box-shadow:0 24px 64px -24px rgba(0,0,0,.85); font-family:var(--font-sans); } .ds-modal-head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:16px 20px; border-bottom:1px solid var(--border); } .ds-modal-head h3 { margin:0; font-size:16px; font-weight:600; } .ds-modal-head p { margin:4px 0 0; color:var(--muted); font-size:13px; } .ds-modal-close { border:0; background:transparent; color:var(--muted); font-size:20px; cursor:pointer; } .ds-modal-body { padding:20px; color:var(--muted); font-size:13px; } .ds-modal-foot { display:flex; justify-content:flex-end; gap:8px; padding:14px 20px; border-top:1px solid var(--border); background:color-mix(in srgb, var(--surface-2) 50%, transparent); } .ds-btn-primary, .ds-btn-secondary { display:inline-flex; align-items:center; justify-content:center; height:40px; padding:0 16px; border-radius:10px; font-family:var(--font-sans); font-size:14px; font-weight:500; line-height:1; cursor:pointer; } .ds-btn-primary { border:0; background:var(--primary); color:var(--primary-foreground); } .ds-btn-primary:hover { background:var(--primary-hover); } .ds-btn-secondary { border:1px solid var(--border); background:var(--surface-2); color:var(--foreground); } .ds-btn-secondary:hover { background:var(--surface-3); border-color:var(--border-strong); } .ds-btn-primary:focus-visible, .ds-btn-secondary:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }"
+    },
+    {
+      "name": "Fleet Stat Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "The dashboard KPI unit: label, tabular number, context and one tinted icon tile.",
+      "html": "<section class=\"ds-stat\"><div class=\"ds-stat-copy\"><span class=\"ds-stat-label\">Active accounts</span><strong class=\"ds-stat-value\">128</strong><span class=\"ds-stat-sub\">Across 4 nodes</span></div><span class=\"ds-stat-icon\" aria-hidden=\"true\">◎</span></section>",
+      "css": ".ds-stat { box-sizing:border-box; display:flex; justify-content:space-between; gap:12px; padding:20px; border:1px solid var(--border); border-radius:12px; background:var(--surface); box-shadow:0 1px 0 rgba(255,255,255,.03) inset; font-family:var(--font-sans); } .ds-stat-label { display:block; color:var(--muted); font-size:12px; font-weight:500; letter-spacing:.06em; text-transform:uppercase; } .ds-stat-value { display:block; margin-top:8px; color:var(--foreground); font-size:26px; font-weight:600; line-height:1; letter-spacing:-.03em; font-variant-numeric:tabular-nums; } .ds-stat-sub { display:block; margin-top:8px; color:var(--muted); font-size:12px; } .ds-stat-icon { display:grid; width:36px; height:36px; place-items:center; flex:none; border-radius:12px; background:var(--primary-soft); color:var(--primary); font-size:20px; }"
+    },
+    {
+      "name": "Page Tabs",
+      "kind": "custom",
+      "refersTo": "navigation-active",
+      "description": "Segmented control for switching views of the same object or page.",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab ds-tab-active\" role=\"tab\" aria-selected=\"true\">Overview</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">Domains</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">Services</button></div>",
+      "css": ".ds-tabs { display:flex; gap:4px; max-width:100%; overflow-x:auto; padding:4px; border:1px solid var(--border); border-radius:10px; background:color-mix(in srgb, var(--surface-2) 70%, transparent); font-family:var(--font-sans); } .ds-tab { height:30px; padding:0 12px; border:0; border-radius:6px; background:transparent; color:var(--muted); font-size:12.5px; font-weight:500; white-space:nowrap; cursor:pointer; } .ds-tab:hover { color:var(--foreground); } .ds-tab-active { background:var(--primary-soft); color:var(--primary); font-weight:600; } .ds-tab:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }"
+    },
+    {
+      "name": "Code Surface",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "Tokenized log, queue or command-output surface.",
+      "html": "<pre class=\"ds-code\">$ systemctl status nginx\nnginx.service active (running)</pre>",
+      "css": ".ds-code { margin:0; padding:16px; overflow:auto; border:1px solid var(--border); border-radius:12px; background:var(--code-surface); color:var(--code-foreground); font-family:var(--font-mono); font-size:11px; line-height:1.65; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Control Room",
+    "overview": "BPanel is a working surface, not a marketing stage. Its visual world is a near-black control room with tonal charcoal panels, hairline boundaries and one warm signal: ember orange. The interface should feel calm enough to hold a fleet, but exact enough that the next action and the current health of the system are never in doubt. Density is deliberate. Operational information is packed into a compact, consistent grid; the calm comes from rhythm and restraint, not from removing the work. Cards are flat at rest, typography does the hierarchy work, and color is reserved for action, attention and state. The light theme mirrors the same role system on a paper-white canvas; the dark theme is the canonical expression documented here.",
+    "keyCharacteristics": [
+      "Near-black canvas with opaque charcoal cards, never a generic glass dashboard.",
+      "One ember-orange signal for primary action, active navigation and attention.",
+      "System-native typography with tight tracking and tabular numbers for fleet data.",
+      "Hairline borders and tonal layering instead of decorative shadows.",
+      "Compact but readable density: 13px body, 10–12px metadata, 26px page titles.",
+      "Quiet confidence: no ornamental illustration, no gradient decoration and no second accent.",
+      "Six page archetypes keep headers, tabs, collections, and workbenches consistent across every role."
+    ],
+    "rules": [
+      {
+        "name": "The One Signal Rule",
+        "body": "Orange marks a decision, a selection or a live signal. It never becomes decoration, and it never substitutes for a semantic status color.",
+        "section": "colors"
+      },
+      {
+        "name": "The Status Is Not Brand Rule",
+        "body": "Green, amber and red belong to health and outcomes. Do not use them to make ordinary navigation or generic cards more lively.",
+        "section": "colors"
+      },
+      {
+        "name": "The No Heavy Rule",
+        "body": "Weights stop at 600. Hierarchy comes from size, spacing and tone; 800 and 900 weights make the control room shout.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Data Rule",
+        "body": "Metrics, percentages, counts and table numbers use tabular figures. Alignment is part of the interface, not a finishing detail.",
+        "section": "typography"
+      },
+      {
+        "name": "The Quiet Gutter Rule",
+        "body": "Empty space is allowed to stay empty. Do not fill it with decorative panels, gradients or extra cards just to balance a grid.",
+        "section": "layout"
+      },
+      {
+        "name": "The Flat-at-Rest Rule",
+        "body": "Surfaces are flat until state demands otherwise. A card at rest has a border and a tonal step, not a shadow.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Popover Exception Rule",
+        "body": "A large shadow belongs only to something that can be dismissed or floats above the page. Never use it to make an ordinary card feel important.",
+        "section": "elevation"
+      },
+      {
+        "name": "The No Page-Local Shell Rule",
+        "body": "A page may choose its content structure, but it does not invent a new header, tab strip, empty state or code surface. Those come from the shared primitives.",
+        "section": "layout"
+      }
+    ],
+    "dos": [
+      "Do reserve Ember Orange for the single primary action, active navigation, focus and live attention signals.",
+      "Do use 8px rhythm, 20px card padding and 32px page gutters to keep dense screens calm.",
+      "Do build hierarchy with surface value and 1px hairlines before reaching for shadow.",
+      "Do use tabular figures for every metric, percentage, count and table number.",
+      "Do keep status readable through text plus color; a green dot without “online” is not enough.",
+      "Do preserve the same role mapping in the light theme; the canvas may brighten, the signal system may not drift."
+    ],
+    "donts": [
+      "Don't introduce blue, cyan, indigo, violet or purple as an accent.",
+      "Don't use gradients, glassmorphism, glow effects or ornamental illustration; the skeleton shimmer and sticky-header blur are functional exceptions.",
+      "Don't put decorative drop shadows on cards or use the popover shadow to create false hierarchy.",
+      "Don't use weights 800 or 900, or make every label uppercase just to add visual noise.",
+      "Don't use green, amber or red as brand decoration; they are state colors.",
+      "Don't place more than one primary orange action in a single surface; choose the decision that matters.",
+      "Don't use a one-sided accent rail to mark a selected row or navigation item; use the full surface tint and text/icon color instead.",
+      "Don't let muted metadata become illegible against the charcoal canvas; quiet is not the same as faint."
+    ]
+  }
+}

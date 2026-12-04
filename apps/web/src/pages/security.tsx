@@ -5,7 +5,7 @@ import { Activity, Ban, CheckCircle2, Fingerprint, KeyRound, LockKeyhole, Plus, 
 import { api, apiErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatDate, relativeTime, titleCase } from '../lib/utils';
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, ConfirmDialog, Field, Input, Modal, PageHeader, Select, StatCard, Textarea } from '../components/ui';
+import { Badge, Button, Card, CardBody, CardHeader, CardTitle, ConfirmDialog, Field, Input, Modal, PageHeader, PageTabs, Select, StatCard, Textarea } from '../components/ui';
 
 interface Event { id: string; type: string; severity: string; ip: string | null; detail: Record<string, unknown>; resolved: boolean; created_at: string; username?: string }
 interface Rule { id: string; ip: string; action: string; reason: string | null; node_id: string; node_name: string | null; created_at: string }
@@ -88,11 +88,17 @@ export function SecurityPage() {
         <StatCard label="Open events" value={data.data?.events.filter((e) => !e.resolved).length ?? 0} sub="Unresolved security signals" icon={<Activity className="h-4 w-4" />} tone="warning" />
       </div>
 
-      <div className="mb-4 flex gap-1 overflow-x-auto border-b border-border">
-        {([['overview', 'Overview'], ['rules', `IP rules (${data.data?.rules.length ?? 0})`], ['events', 'Security events'], ['logins', 'Sign-in history']] as const).map(([key, label]) => (
-          <button key={key} onClick={() => setTab(key)} className={`-mb-px whitespace-nowrap border-b-2 px-3 pb-2.5 text-[12.5px] font-medium ${tab === key ? 'border-primary text-foreground' : 'border-transparent text-muted hover:text-foreground'}`}>{label}</button>
-        ))}
-      </div>
+      <PageTabs
+        className="mb-4"
+        value={tab}
+        onChange={setTab}
+        items={[
+          { value: 'overview', label: 'Overview' },
+          { value: 'rules', label: `IP rules (${data.data?.rules.length ?? 0})` },
+          { value: 'events', label: 'Security events' },
+          { value: 'logins', label: 'Sign-in history' },
+        ]}
+      />
 
       {tab === 'overview' && (
         <div className="grid gap-4 lg:grid-cols-2">

@@ -30,7 +30,7 @@ const buttonSizes = {
   sm: 'h-8 px-3 text-[13px] gap-1.5 rounded-lg',
   md: 'h-10 px-4 text-sm gap-2 rounded-lg',
   lg: 'h-11 px-5 text-sm gap-2 rounded-xl',
-  icon: 'h-9 w-9 rounded-lg',
+  icon: 'h-10 w-10 rounded-lg',
   'icon-sm': 'h-8 w-8 rounded-lg',
 };
 
@@ -387,6 +387,97 @@ export function Tooltip({ content, children, side = 'top' }: { content: ReactNod
 
 export const Tabs = RTabs;
 
+/* ───────────────────────── page archetypes ───────────────────────── */
+
+export function PageTabs<T extends string>({
+  items,
+  value,
+  onChange,
+  className,
+}: {
+  items: Array<{ value: T; label: ReactNode }>;
+  value: T;
+  onChange: (value: T) => void;
+  className?: string;
+}) {
+  const id = useId();
+  const move = (direction: 1 | -1) => {
+    const index = items.findIndex((item) => item.value === value);
+    const next = (index + direction + items.length) % items.length;
+    if (items[next]) onChange(items[next].value);
+  };
+
+  return (
+    <div
+      role="tablist"
+      aria-label="Page sections"
+      className={cn('flex max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-surface-2/70 p-1', className)}
+    >
+      {items.map((item, index) => {
+        const active = item.value === value;
+        return (
+          <button
+            key={item.value}
+            id={`${id}-${index}`}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            tabIndex={active ? 0 : -1}
+            onClick={() => onChange(item.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+                event.preventDefault();
+                move(1);
+              } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                move(-1);
+              } else if (event.key === 'Home') {
+                event.preventDefault();
+                const first = items[0];
+                if (first) onChange(first.value);
+              } else if (event.key === 'End') {
+                event.preventDefault();
+                const last = items[items.length - 1];
+                if (last) onChange(last.value);
+              }
+            }}
+            className={cn(
+              'flex h-10 items-center whitespace-nowrap rounded-md px-3 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+              active ? 'bg-primary-soft text-primary font-semibold' : 'text-muted hover:text-foreground',
+            )}
+          >
+            {item.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function CodeSurface({
+  children,
+  className,
+  as = 'pre',
+  ...props
+}: {
+  children: ReactNode;
+  className?: string;
+  as?: 'pre' | 'div';
+} & React.HTMLAttributes<HTMLElement>) {
+  const Tag = as;
+  return (
+    <Tag
+      className={cn(
+        'overflow-auto rounded-xl border border-border bg-[var(--code-surface)] p-4 font-mono text-[11px] leading-relaxed text-[var(--code-foreground)]',
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </Tag>
+  );
+}
+
 /* ───────────────────────── data display ───────────────────────── */
 
 export function Skeleton({ className }: { className?: string }) {
@@ -420,7 +511,7 @@ export function ProgressBar({ value, tone = 'primary', className, showLabel }: {
 }
 
 export function StatCard({ label, value, sub, icon, tone = 'primary', className }: { label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; tone?: Tone; className?: string }) {
-  const tint = tone === 'danger' ? 'text-danger bg-danger-soft' : tone === 'warning' ? 'text-warning bg-warning-soft' : tone === 'success' ? 'text-success bg-success-soft' : tone === 'info' ? 'text-accent bg-accent/10' : 'text-primary bg-primary-soft';
+  const tint = tone === 'danger' ? 'text-danger bg-danger-soft' : tone === 'warning' ? 'text-warning bg-warning-soft' : tone === 'success' ? 'text-success bg-success-soft' : tone === 'neutral' ? 'text-muted bg-surface-3' : tone === 'info' ? 'text-accent bg-accent/10' : 'text-primary bg-primary-soft';
   return (
     <Card className={cn('relative overflow-hidden p-5', className)}>
       <div className="flex items-start justify-between gap-3">
@@ -485,11 +576,10 @@ export function Sparkline({ values, width = 120, height = 34, tone = 'var(--prim
 
 /* ───────────────────────── page scaffolding ───────────────────────── */
 
-export function PageHeader({ title, description, actions, eyebrow }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode }) {
+export function PageHeader({ title, description, actions }: { title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        {eyebrow && <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">{eyebrow}</div>}
         <h1 className="text-balance text-[26px] font-semibold leading-tight tracking-[-0.03em]">{title}</h1>
         {description && <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-muted">{description}</p>}
       </div>

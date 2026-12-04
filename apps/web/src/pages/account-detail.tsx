@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { api, apiErrorMessage } from '../lib/api';
 import { formatBytes, formatDate, mbToBytes, pct, relativeTime, statusTone, titleCase } from '../lib/utils';
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, ConfirmDialog, Field, KeyValue, Menu, MenuItem, MenuSeparator, Modal, PageHeader, ProgressBar, Select, Skeleton } from '../components/ui';
+import { Badge, Button, Card, CardBody, CardHeader, CardTitle, ConfirmDialog, Field, KeyValue, Menu, MenuItem, MenuSeparator, Modal, PageHeader, PageTabs, ProgressBar, Select, Skeleton } from '../components/ui';
 
 interface AccountDetail {
   id: string;
@@ -148,9 +148,8 @@ export function AccountDetailPage() {
       </button>
 
       <PageHeader
-        eyebrow={a.package_name ?? 'Custom plan'}
         title={<span className="flex flex-wrap items-center gap-2.5">{a.domain}<Badge tone={statusTone(a.status)} dot>{titleCase(a.status)}</Badge></span>}
-        description={<span className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="font-mono text-xs">{a.username}</span><span className="h-1 w-1 rounded-full bg-muted-soft" /><span>{a.home_dir}</span><span className="h-1 w-1 rounded-full bg-muted-soft" /><span className="flex items-center gap-1"><Server className="h-3 w-3" />{a.node_name ?? 'node'} ({a.node_status})</span></span>}
+        description={<span className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="font-mono text-xs">{a.username}</span><span className="h-1 w-1 rounded-full bg-muted-soft" /><span>{a.package_name ?? 'Custom plan'}</span><span className="h-1 w-1 rounded-full bg-muted-soft" /><span>{a.home_dir}</span><span className="h-1 w-1 rounded-full bg-muted-soft" /><span className="flex items-center gap-1"><Server className="h-3 w-3" />{a.node_name ?? 'node'} ({a.node_status})</span></span>}
         actions={
           <>
             <Menu
@@ -172,22 +171,17 @@ export function AccountDetailPage() {
         }
       />
 
-      <div className="mb-5 flex gap-1 overflow-x-auto border-b border-border">
-        {[
-          ['overview', 'Overview'],
-          ['domains', 'Domains'],
-          ['services', 'Services'],
-          ['activity', 'Provisioning'],
-        ].map(([key, label]) => (
-          <button
-            key={key}
-            onClick={() => setTab(key as typeof tab)}
-            className={`-mb-px border-b-2 px-3.5 pb-2.5 pt-1 text-[13px] font-medium transition ${tab === key ? 'border-primary text-foreground' : 'border-transparent text-muted hover:text-foreground'}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <PageTabs
+        className="mb-5"
+        value={tab}
+        onChange={setTab}
+        items={[
+          { value: 'overview', label: 'Overview' },
+          { value: 'domains', label: 'Domains' },
+          { value: 'services', label: 'Services' },
+          { value: 'activity', label: 'Provisioning' },
+        ]}
+      />
 
       {tab === 'overview' && (
         <div className="grid gap-5 xl:grid-cols-[1.5fr_1fr]">

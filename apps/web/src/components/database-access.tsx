@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { KeyRound, Plus, Trash2, Users } from 'lucide-react';
 import { api, apiErrorMessage } from '../lib/api';
-import { Badge, Button, Field, Input, LoadingBlock, Modal, Select } from './ui';
+import { Badge, Button, Field, Input, LoadingBlock, Modal, PageTabs, Select } from './ui';
 
 type Grant = { id: string; db_user: string; privileges: string[]; created_at: string };
 type Remote = { id: string; host: string; created_at: string };
@@ -48,11 +48,15 @@ export function DatabaseAccessModal({ databaseId, databaseName, engine, open, on
 
   return (
     <Modal open={open} onOpenChange={onOpenChange} size="lg" title={`Database access — ${databaseName}`} description={`${engine === 'postgres' ? 'PostgreSQL' : 'MySQL/MariaDB'} users, grants and remote hosts.`}>
-      <div className="mb-4 flex gap-1 border-b border-border">
-        {[['users', 'Users & grants'], ['remote', 'Remote access']].map(([k, l]) => (
-          <button key={k} onClick={() => setTab(k as typeof tab)} className={`-mb-px border-b-2 px-3 pb-2 text-[12.5px] font-medium ${tab === k ? 'border-primary text-foreground' : 'border-transparent text-muted'}`}>{l}</button>
-        ))}
-      </div>
+      <PageTabs
+        className="mb-4"
+        value={tab}
+        onChange={setTab}
+        items={[
+          { value: 'users', label: 'Users & grants' },
+          { value: 'remote', label: 'Remote access' },
+        ]}
+      />
 
       {tab === 'users' && (
         <div className="space-y-4">

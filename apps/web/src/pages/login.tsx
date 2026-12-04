@@ -76,7 +76,7 @@ export function LoginPage() {
 
   return (
     <div className="min-h-screen bg-background lg:grid lg:grid-cols-[1.05fr_1fr]">
-      <div className="relative hidden overflow-hidden border-r border-border bg-[#0d0d0d] text-foreground lg:flex lg:flex-col">
+      <div className="relative hidden overflow-hidden border-r border-border bg-[var(--sidebar)] text-foreground lg:flex lg:flex-col">
         <div className="relative z-10 flex h-full flex-col p-10 xl:p-14">
           <div className="flex items-center gap-2.5">
             <BrandMark size={36} />
@@ -87,7 +87,6 @@ export function LoginPage() {
           </div>
 
           <div className="mt-auto max-w-xl">
-            <p className="mb-5 text-[11px] font-medium uppercase tracking-[0.16em] text-muted">One panel. Every node.</p>
             <h1 className="text-balance text-[44px] font-semibold leading-[1.05] tracking-[-0.045em] xl:text-[54px]">
               Hosting control,
               <br />

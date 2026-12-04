@@ -229,9 +229,9 @@ export function AccountsPage() {
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative w-full sm:max-w-xs">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); setSelected([]); }} placeholder="Search username or domain…" className="pl-9" />
+          <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); setSelected([]); }} placeholder="Search username or domain…" aria-label="Search accounts" className="pl-9" />
         </div>
-        <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); setSelected([]); }} className="w-full sm:w-40" size="sm">
+        <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); setSelected([]); }} aria-label="Filter accounts by status" className="w-full sm:w-40" size="sm">
           <option value="">All statuses</option>
           <option value="active">Active</option>
           <option value="suspended">Suspended</option>

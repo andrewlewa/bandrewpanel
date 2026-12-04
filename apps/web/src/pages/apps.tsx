@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { Check, Container, MoreHorizontal, Play, Plus, RefreshCw, ScrollText, Square, Trash2, TriangleAlert } from 'lucide-react';
 import { api, apiErrorMessage } from '../lib/api';
 import { formatDate, relativeTime, statusTone, titleCase } from '../lib/utils';
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, ConfirmDialog, Field, Input, Menu, MenuItem, Modal, PageHeader, Select, Textarea } from '../components/ui';
+import { Badge, Button, Card, CardBody, CardHeader, CardTitle, CodeSurface, ConfirmDialog, EmptyState, Field, Input, Menu, MenuItem, Modal, PageHeader, Select, Textarea } from '../components/ui';
 import { AccountPicker, useSelectedAccount } from '../components/account-picker';
 
 interface AppRow {
@@ -106,13 +106,13 @@ export function AppsPage() {
             </CardBody>
           </Card>
         ))}
-        {!apps.isLoading && !apps.data?.items.length && <Card className="col-span-full p-12 text-center"><Container className="mx-auto mb-2 h-7 w-7 text-muted" /><p className="text-sm font-medium">No applications</p><p className="mt-1 text-xs text-muted">Deploy a Node.js, Python or Ruby app and let BPanel run it under systemd.</p></Card>}
+        {!apps.isLoading && !apps.data?.items.length && <Card className="col-span-full"><EmptyState icon={<Container className="h-4 w-4" />} title="No applications" description="Deploy a Node.js, Python or Ruby app and let BPanel run it under systemd." action={<Button size="sm" variant="secondary" onClick={() => setCreateOpen(true)}>Deploy an app</Button>} /></Card>}
       </div>
 
       <CreateAppModal open={createOpen} onOpenChange={setCreateOpen} accountId={accountId} username={selected?.username ?? ''} onCreated={() => { setCreateOpen(false); void queryClient.invalidateQueries({ queryKey: ['apps', accountId] }); }} />
       <ConfirmDialog open={Boolean(deleting)} onOpenChange={(v) => !v && setDeleting(null)} title={`Remove ${deleting?.name}?`} description="The systemd unit is stopped and deleted. Application files are kept." confirmLabel="Remove app" loading={busy} onConfirm={remove} />
       <Modal open={Boolean(logsApp)} onOpenChange={(v) => !v && setLogsApp(null)} title={`${logsApp?.name ?? ''} logs`} size="xl" footer={<Button onClick={() => setLogsApp(null)}>Close</Button>}>
-        <pre className="max-h-[55vh] overflow-auto rounded-xl border border-border bg-[#070a10] p-4 font-mono text-[10.5px] leading-relaxed text-[#c9d4e5]">{logs.isLoading ? 'Loading…' : logs.data?.lines || 'No log output.'}</pre>
+        <CodeSurface className="max-h-[55vh] text-[10.5px]">{logs.isLoading ? 'Loading…' : logs.data?.lines || 'No log output.'}</CodeSurface>
       </Modal>
     </>
   );

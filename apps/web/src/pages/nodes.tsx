@@ -23,7 +23,7 @@ import { Area, AreaChart, ResponsiveContainer, Tooltip as ChartTooltip } from 'r
 import { api, apiErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatBytes, pct, relativeTime, statusTone, titleCase } from '../lib/utils';
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, ConfirmDialog, CopyButton, Field, Input, Modal, PageHeader, ProgressBar, Select, Skeleton, Switch, Textarea } from '../components/ui';
+import { Badge, Button, Card, CardBody, CardHeader, CardTitle, CodeSurface, ConfirmDialog, CopyButton, EmptyState, Field, Input, Modal, PageHeader, PageTabs, ProgressBar, Select, Skeleton, Switch, Textarea } from '../components/ui';
 import { StatusBadge } from '../components/data-table';
 
 interface NodeRow {
@@ -121,8 +121,7 @@ export function NodesPage() {
           const diskUsed = Number(node.metrics.disk_used_bytes ?? 0);
           const diskTotal = Number(node.metrics.disk_total_bytes ?? 0);
           return (
-            <Card key={node.id} className="group relative overflow-hidden">
-              <div className="absolute inset-x-0 top-0 h-px bg-primary/30 opacity-0 transition group-hover:opacity-100" />
+            <Card key={node.id} className="group overflow-hidden transition-colors hover:border-border-strong">
               <CardBody>
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
@@ -172,10 +171,8 @@ export function NodesPage() {
         })}
         {nodes.isLoading && Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-[280px] rounded-2xl" />)}
         {!nodes.isLoading && !nodes.data?.items.length && (
-          <Card className="col-span-full p-12 text-center">
-            <Server className="mx-auto mb-3 h-8 w-8 text-muted" />
-            <p className="text-sm font-medium">No nodes connected</p>
-            <p className="mt-1 text-xs text-muted">Install the agent on a server and add it to your fleet.</p>
+          <Card className="col-span-full">
+            <EmptyState icon={<Server className="h-4 w-4" />} title="No nodes connected" description="Install the agent on a server and add it to your fleet." />
           </Card>
         )}
       </div>
@@ -341,11 +338,17 @@ function NodeDetail({ node, onClose, onDelete, onReboot }: { node: NodeRow | nul
 
   return (
     <Modal open={Boolean(node)} onOpenChange={(v) => !v && onClose()} title={<span className="flex items-center gap-2">{node.name}<StatusBadge status={node.status} /></span>} description={`${node.address}:${node.agent_port} · ${node.os ?? 'Linux'} · agent ${node.version ?? 'unknown'}`} size="xl" footer={<><Button variant="ghost" onClick={onClose}>Close</Button><Button variant="secondary" onClick={() => onReboot(node)}>Reboot node</Button><Button variant="danger" onClick={() => onDelete(node)}><Trash2 className="h-4 w-4" /> Remove</Button></>}>
-      <div className="mb-4 flex gap-1 border-b border-border">
-        {(['overview', 'services', 'processes', 'logs'] as const).map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={`-mb-px border-b-2 px-3 pb-2 text-[12px] font-medium capitalize ${tab === t ? 'border-primary text-foreground' : 'border-transparent text-muted'}`}>{t}</button>
-        ))}
-      </div>
+      <PageTabs
+        className="mb-4"
+        value={tab}
+        onChange={setTab}
+        items={[
+          { value: 'overview', label: 'Overview' },
+          { value: 'services', label: 'Services' },
+          { value: 'processes', label: 'Processes' },
+          { value: 'logs', label: 'Logs' },
+        ]}
+      />
 
       {tab === 'overview' && (
         <div className="space-y-4">
@@ -440,7 +443,7 @@ function NodeDetail({ node, onClose, onDelete, onReboot }: { node: NodeRow | nul
             </Select>
             <Button size="sm" variant="secondary" onClick={() => void logs.refetch()} icon={<RefreshCw className="h-3.5 w-3.5" />}>Refresh</Button>
           </div>
-          <pre className="max-h-[420px] overflow-auto rounded-xl border border-border bg-[#070a10] p-4 font-mono text-[10.5px] leading-relaxed text-[#c9d4e5]">{logs.isLoading ? 'Loading…' : logs.data?.lines || 'No log lines.'}</pre>
+          <CodeSurface className="max-h-[420px] text-[10.5px]">{logs.isLoading ? 'Loading…' : logs.data?.lines || 'No log lines.'}</CodeSurface>
         </div>
       )}
     </Modal>

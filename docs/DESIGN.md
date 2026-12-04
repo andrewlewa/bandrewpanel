@@ -15,12 +15,16 @@ one orange accent, inspired by Apple's typography and spacing discipline.
 | `--border` | `#303030` | hairlines |
 | `--foreground` | `#f5f5f5` | primary text |
 | `--muted` | `#a1a1aa` | secondary text |
-| `--muted-soft` | `#71717a` | tertiary/footer |
+| `--muted-soft` | `#8e8e97` | tertiary/footer |
 | `--primary` | `#f97316` | primary action, brand, selected state |
 | `--primary-foreground` | `#111111` | text on orange |
 | `--success` | `#4ade80` | healthy/online only |
 | `--warning` | `#fbbf24` | degraded/pending |
 | `--danger` | `#f87171` | destructive/error |
+| `--code-surface` | `#0b0b0d` | logs, queue and terminal output |
+| `--code-foreground` | `#d4d4d8` | code text |
+| `--code-muted` | `#8e8e97` | code metadata and empty output |
+| `--code-danger` | `#fca5a5` | code errors |
 
 **Never** use blue, cyan, indigo, violet or purple as an accent. Green, amber
 and red are semantic status colors only. Use orange for primary actions and

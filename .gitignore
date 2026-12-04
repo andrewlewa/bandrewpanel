@@ -18,3 +18,5 @@ backups/
 *.pem
 !infra/**/*.pem
 infra/tls/
+.impeccable/review/
+.impeccable/questions/

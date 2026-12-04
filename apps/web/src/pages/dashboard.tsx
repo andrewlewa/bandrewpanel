@@ -24,7 +24,7 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTo
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatBytes, formatDate, mbToBytes, pct, relativeTime, statusTone, titleCase } from '../lib/utils';
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Dot, PageHeader, ProgressBar, ProgressRing, Skeleton, StatCard } from '../components/ui';
+import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Dot, EmptyState, ErrorBlock, PageHeader, ProgressBar, ProgressRing, Skeleton, StatCard } from '../components/ui';
 import { StatusBadge } from '../components/data-table';
 
 interface ClientAccount {
@@ -89,12 +89,15 @@ function greeting(): string {
   return 'Good evening';
 }
 
-function AdminDashboardView({ data }: { data: AdminDashboard }) {
+function AdminDashboardView({ data, name }: { data: AdminDashboard; name: string }) {
   const navigate = useNavigate();
   const online = data.totals.nodes_online ?? 0;
   const totalNodes = data.totals.nodes ?? 0;
   const issues = data.service_issues ?? [];
-  const healthTone = online === totalNodes && issues.length === 0 ? 'success' : online === 0 ? 'danger' : 'warning';
+  const healthTone: 'success' | 'danger' | 'warning' | 'neutral' =
+    totalNodes === 0 ? 'neutral' : online === totalNodes && issues.length === 0 ? 'success' : online === 0 ? 'danger' : 'warning';
+  const healthLabel = totalNodes === 0 ? 'No nodes' : issues.length ? 'Degraded' : healthTone === 'success' ? 'Operational' : 'Degraded';
+  const firstName = name.trim().split(/\s+/)[0] || 'admin';
   const primaryNode = data.nodes[0];
   const { data: history } = useQuery({
     queryKey: ['node-history', primaryNode?.id],
@@ -116,8 +119,7 @@ function AdminDashboardView({ data }: { data: AdminDashboard }) {
   return (
     <>
       <PageHeader
-        eyebrow="Control plane"
-        title={`${greeting()}, ${data.totals.accounts_active ? 'admin' : 'admin'}.`}
+        title={`${greeting()}, ${firstName}.`}
         description="A live view of your fleet, customers and the work BPanel is doing."
         actions={
           <>
@@ -133,14 +135,14 @@ function AdminDashboardView({ data }: { data: AdminDashboard }) {
 
       <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Active accounts" value={data.totals.accounts_active ?? 0} sub={`${data.totals.accounts_suspended ?? 0} suspended · ${data.totals.accounts_pending ?? 0} pending`} icon={<Users className="h-4 w-4" />} />
-        <StatCard label="Fleet health" value={`${online}/${totalNodes}`} sub={issues.length ? `${issues.length} service issue${issues.length === 1 ? '' : 's'}` : online === totalNodes && totalNodes > 0 ? 'All agents responding' : 'Attention required'} icon={<Server className="h-4 w-4" />} tone={healthTone === 'success' ? 'success' : healthTone === 'danger' ? 'danger' : 'warning'} />
-        <StatCard label="Domains managed" value={data.totals.domains ?? 0} sub={`${data.totals.zones ?? 0} DNS zones`} icon={<Globe2 className="h-4 w-4" />} tone="info" />
-        <StatCard label="Mailboxes" value={data.totals.mailboxes ?? 0} sub={`${data.totals.mail_domains ?? 0} mail domains · ${data.totals.clients ?? 0} ${Number(data.totals.clients ?? 0) === 1 ? 'customer' : 'customers'}`} icon={<Mail className="h-4 w-4" />} tone="info" />
+        <StatCard label="Fleet health" value={`${online}/${totalNodes}`} sub={totalNodes === 0 ? 'Add your first node' : issues.length ? `${issues.length} service issue${issues.length === 1 ? '' : 's'}` : healthTone === 'success' ? 'All agents responding' : 'Attention required'} icon={<Server className="h-4 w-4" />} tone={healthTone} />
+        <StatCard label="Domains managed" value={data.totals.domains ?? 0} sub={`${data.totals.zones ?? 0} DNS ${Number(data.totals.zones ?? 0) === 1 ? 'zone' : 'zones'}`} icon={<Globe2 className="h-4 w-4" />} tone="info" />
+        <StatCard label="Mailboxes" value={data.totals.mailboxes ?? 0} sub={`${data.totals.mail_domains ?? 0} mail ${Number(data.totals.mail_domains ?? 0) === 1 ? 'domain' : 'domains'} · ${data.totals.clients ?? 0} ${Number(data.totals.clients ?? 0) === 1 ? 'customer' : 'customers'}`} icon={<Mail className="h-4 w-4" />} tone="info" />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[1.65fr_1fr]">
+      <div className="grid items-start gap-5 xl:grid-cols-[1.65fr_1fr]">
         <Card className="flex flex-col overflow-hidden">
-          <CardHeader action={<Badge tone={healthTone === 'success' ? 'success' : healthTone === 'danger' ? 'danger' : 'warning'} dot>{issues.length ? 'Degraded' : healthTone === 'success' ? 'Operational' : 'Degraded'}</Badge>}>
+          <CardHeader action={<Badge tone={healthTone} dot>{healthLabel}</Badge>}>
             <CardTitle subtitle="CPU, memory and storage across every node">Fleet</CardTitle>
           </CardHeader>
           <div className="flex-1 divide-y divide-border">
@@ -184,11 +186,11 @@ function AdminDashboardView({ data }: { data: AdminDashboard }) {
                 </div>
               );
             })}
-            {!data.nodes.length && <div className="px-5 py-10 text-center text-sm text-muted">No nodes yet. Add your first node to start provisioning.</div>}
+            {!data.nodes.length && <EmptyState icon={<Server className="h-4 w-4" />} title="No nodes yet" description="Add your first node to start provisioning accounts." action={<Button size="sm" variant="secondary" onClick={() => navigate('/nodes')}>Manage nodes</Button>} />}
           </div>
           {data.nodes.length > 0 && (
             <div className="mt-auto flex items-center justify-between border-t border-border px-5 py-3 text-[11px] text-muted">
-              <span>{online}/{totalNodes} agents online</span>
+              <span>{online}/{totalNodes} agent{totalNodes === 1 ? '' : 's'} online</span>
               <Link to="/nodes" className="inline-flex items-center gap-1 text-muted transition hover:text-foreground">
                 Manage nodes <ArrowRight className="h-3 w-3" />
               </Link>
@@ -221,7 +223,7 @@ function AdminDashboardView({ data }: { data: AdminDashboard }) {
           </Card>
 
           <Card>
-            <CardHeader action={<Link to="/security" className="text-[11px] font-medium text-muted transition hover:text-foreground">Open</Link>}>
+            <CardHeader action={issues.length || data.security.length ? <Link to="/security" className="text-[11px] font-medium text-muted transition hover:text-foreground">Open</Link> : undefined}>
               <CardTitle subtitle="Events that may need a human">Attention</CardTitle>
             </CardHeader>
             <div className="divide-y divide-border">
@@ -253,7 +255,7 @@ function AdminDashboardView({ data }: { data: AdminDashboard }) {
         </div>
       </div>
 
-      <div className="mt-5 grid gap-5 xl:grid-cols-[1.65fr_1fr]">
+      <div className="mt-5 grid items-start gap-5 xl:grid-cols-[1.65fr_1fr]">
         <Card className="overflow-hidden">
           <CardHeader action={<Link to="/accounts" className="text-[11px] font-medium text-muted transition hover:text-foreground">All accounts</Link>}>
             <CardTitle subtitle="Highest storage consumption">Top accounts</CardTitle>
@@ -271,7 +273,7 @@ function AdminDashboardView({ data }: { data: AdminDashboard }) {
                 </div>
               </div>
             ))}
-            {!data.top_accounts.length && <div className="px-5 py-8 text-center text-sm text-muted">No active accounts yet.</div>}
+            {!data.top_accounts.length && <EmptyState icon={<Users className="h-4 w-4" />} title="No active accounts yet" description="Create an account to see storage consumption here." action={<Button size="sm" variant="secondary" onClick={() => navigate('/accounts?create=1')}>New account</Button>} />}
           </div>
         </Card>
 
@@ -290,7 +292,7 @@ function AdminDashboardView({ data }: { data: AdminDashboard }) {
                 <Badge tone={statusTone(job.status)}>{titleCase(job.status)}</Badge>
               </div>
             ))}
-            {!data.recent_jobs.length && <div className="px-5 py-8 text-center text-sm text-muted">No jobs have run yet.</div>}
+            {!data.recent_jobs.length && <EmptyState icon={<Activity className="h-4 w-4" />} title="No jobs have run yet" description="Provisioning and maintenance operations will appear here." />}
           </div>
         </Card>
       </div>
@@ -299,6 +301,7 @@ function AdminDashboardView({ data }: { data: AdminDashboard }) {
 }
 
 function ClientDashboardView({ data, name }: { data: ClientDashboard; name: string }) {
+  const navigate = useNavigate();
   const account = data.account;
   if (!account) {
     return (
@@ -321,15 +324,14 @@ function ClientDashboardView({ data, name }: { data: ClientDashboard; name: stri
   return (
     <>
       <PageHeader
-        eyebrow={formatDate(new Date().toISOString(), false)}
         title={`${greeting()}, ${name.split(' ')[0]}.`}
-        description="Here is how your hosting is doing today."
+        description={`${formatDate(new Date().toISOString(), false)} · Here is how your hosting is doing today.`}
         actions={
           <>
-            <Button variant="secondary" icon={<FolderOpen className="h-4 w-4" />} onClick={() => (window.location.href = '/files')}>
+            <Button variant="secondary" icon={<FolderOpen className="h-4 w-4" />} onClick={() => navigate('/files')}>
               File manager
             </Button>
-            <Button icon={<Plus className="h-4 w-4" />} onClick={() => (window.location.href = '/mail')}>
+            <Button icon={<Plus className="h-4 w-4" />} onClick={() => navigate('/mail')}>
               Create mailbox
             </Button>
           </>
@@ -388,16 +390,16 @@ function ClientDashboardView({ data, name }: { data: ClientDashboard; name: stri
           </CardHeader>
           <CardBody className="space-y-4">
             {[
-              { label: 'Disk storage', used: mbToBytes(account.disk_used_mb), total: mbToBytes(account.disk_mb), value: diskPct },
-              { label: 'Monthly bandwidth', used: mbToBytes(account.bandwidth_used_mb), total: mbToBytes(account.bandwidth_mb), value: bwPct },
-              { label: 'Inodes', used: account.inodes_used, total: 100000, value: pct(account.inodes_used, 100000) },
+              { label: 'Disk storage', used: mbToBytes(account.disk_used_mb), total: mbToBytes(account.disk_mb), value: diskPct, format: 'bytes' as const },
+              { label: 'Monthly bandwidth', used: mbToBytes(account.bandwidth_used_mb), total: mbToBytes(account.bandwidth_mb), value: bwPct, format: 'bytes' as const },
+              { label: 'Inodes', used: account.inodes_used, total: 100000, value: pct(account.inodes_used, 100000), format: 'number' as const },
             ].map((row) => (
               <div key={row.label}>
                 <div className="mb-1.5 flex items-center justify-between text-[12px]">
                   <span className="text-muted">{row.label}</span>
                   <span className="tabular font-medium">
-                    {typeof row.used === 'number' && row.used > 1000 ? formatBytes(row.used) : row.used.toLocaleString()}
-                    <span className="text-muted-soft"> / {row.total > 1000 ? formatBytes(row.total) : row.total.toLocaleString()}</span>
+                    {row.format === 'bytes' ? formatBytes(row.used) : row.used.toLocaleString()}
+                    <span className="text-muted-soft"> / {row.format === 'bytes' ? formatBytes(row.total) : row.total.toLocaleString()}</span>
                   </span>
                 </div>
                 <ProgressBar value={row.value} tone={row.value > 90 ? 'danger' : row.value > 75 ? 'warning' : 'primary'} />
@@ -493,7 +495,8 @@ function ClientDashboardView({ data, name }: { data: ClientDashboard; name: stri
 
 export function DashboardPage() {
   const { session } = useAuth();
-  const { data, isLoading, error } = useQuery({
+  const displayName = session?.user.full_name ?? session?.user.username ?? 'admin';
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => api<ClientDashboard & AdminDashboard>('/dashboard'),
     refetchInterval: 60_000,
@@ -505,20 +508,27 @@ export function DashboardPage() {
         <PageHeader title="Dashboard" description="Loading your hosting overview…" />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-[120px] rounded-2xl" />
+            <Skeleton key={i} className="h-[120px] rounded-xl" />
           ))}
         </div>
-        <Skeleton className="mt-5 h-[340px] rounded-2xl" />
+        <Skeleton className="mt-5 h-[340px] rounded-xl" />
       </>
     );
   }
 
   if (error || !data) {
-    return <div className="rounded-2xl border border-danger/25 bg-danger-soft p-6 text-sm text-danger">Could not load the dashboard.</div>;
+    return (
+      <>
+        <PageHeader title="Dashboard" description="The hosting overview could not be loaded." />
+        <Card>
+          <ErrorBlock message="The dashboard could not be loaded. Check the API connection and try again." onRetry={() => void refetch()} />
+        </Card>
+      </>
+    );
   }
 
   if (session?.user.role === 'client') {
-    return <ClientDashboardView data={data} name={session.user.full_name ?? session.user.username} />;
+    return <ClientDashboardView data={data} name={displayName} />;
   }
-  return <AdminDashboardView data={data} />;
+  return <AdminDashboardView data={data} name={displayName} />;
 }

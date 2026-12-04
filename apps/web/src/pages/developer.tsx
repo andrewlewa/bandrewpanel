@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { GitBranch, Play, Plus, RefreshCw, TerminalSquare, Trash2 } from 'lucide-react';
 import { api, apiErrorMessage } from '../lib/api';
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Field, Input, LoadingBlock, Modal, PageHeader } from '../components/ui';
+import { Badge, Button, Card, CardBody, CardHeader, CardTitle, CodeSurface, Field, Input, LoadingBlock, Modal, PageHeader, PageTabs } from '../components/ui';
 import { AccountPicker, useSelectedAccount } from '../components/account-picker';
 
 interface Repo { id: string; name: string; path: string; remote_url: string; branch: string; status: string; last_commit: string | null; last_synced_at: string | null; last_error: string | null }
@@ -30,11 +30,15 @@ export function DeveloperPage() {
   return (
     <>
       <PageHeader title="Developer tools" description={selected ? `Git checkouts and a command runner for ${selected.username}.` : 'Git deployment and account-scoped shell commands.'} actions={<AccountPicker />} />
-      <div className="mb-4 flex gap-1 border-b border-border">
-        {[['git', 'Git repositories'], ['terminal', 'Terminal']].map(([k, l]) => (
-          <button key={k} onClick={() => setTab(k as Tab)} className={`-mb-px border-b-2 px-3 pb-2.5 text-[12.5px] font-medium ${tab === k ? 'border-primary text-foreground' : 'border-transparent text-muted'}`}>{l}</button>
-        ))}
-      </div>
+      <PageTabs
+        className="mb-4"
+        value={tab}
+        onChange={setTab}
+        items={[
+          { value: 'git', label: 'Git repositories' },
+          { value: 'terminal', label: 'Terminal' },
+        ]}
+      />
 
       {tab === 'git' && (
         <div className="space-y-4">
@@ -98,17 +102,17 @@ function TerminalPanel({ accountId, username }: { accountId: string; username: s
             <Field label="Command"><Input value={command} onChange={(e) => setCommand(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void run(); }} className="font-mono" disabled={disabled} /></Field>
             <div className="flex items-end"><Button loading={busy} onClick={() => void run()} disabled={disabled} icon={<Play className="h-3.5 w-3.5" />}>Run</Button></div>
           </div>
-          <div className="rounded-xl border border-border bg-[#0b0e14] p-3 font-mono text-[11.5px] text-[#d7e0ef]">
-            {history.length === 0 && <p className="text-[#7d8797]">Output appears here. Commands are audited.</p>}
+          <CodeSurface as="div" className="whitespace-normal text-[11.5px]">
+            {history.length === 0 && <p className="text-[var(--code-muted)]">Output appears here. Commands are audited.</p>}
             {history.map((h, i) => (
               <div key={i} className="mb-3 last:mb-0">
                 <p className="text-primary">$ {h.command}</p>
                 {h.stdout && <pre className="whitespace-pre-wrap break-words">{h.stdout}</pre>}
-                {h.stderr && <pre className="whitespace-pre-wrap break-words text-[#ff9b9b]">{h.stderr}</pre>}
-                <p className="text-[10px] text-[#7d8797]">exit {h.code}</p>
+                {h.stderr && <pre className="whitespace-pre-wrap break-words text-[var(--code-danger)]">{h.stderr}</pre>}
+                <p className="text-[10px] text-[var(--code-muted)]">exit {h.code}</p>
               </div>
             ))}
-          </div>
+          </CodeSurface>
           <p className="flex items-center gap-1.5 text-[11px] text-muted"><TerminalSquare className="h-3.5 w-3.5" /> Full interactive SSH is separate; this runner is for quick checks and deployments.</p>
         </CardBody>
       </Card>

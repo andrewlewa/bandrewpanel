@@ -5,7 +5,7 @@ import { Boxes, Check, Cpu, Gauge, HardDrive, Mail, MoreHorizontal, Pencil, Plus
 import { api, apiErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatBytes, mbToBytes } from '../lib/utils';
-import { Badge, Button, Card, CardBody, ConfirmDialog, Field, Input, Menu, MenuItem, Modal, PageHeader, Select, Switch, Textarea } from '../components/ui';
+import { Badge, Button, Card, CardBody, ConfirmDialog, EmptyState, Field, Input, Menu, MenuItem, Modal, PageHeader, Select, Switch, Textarea } from '../components/ui';
 
 interface PackageRow {
   id: string;
@@ -72,8 +72,7 @@ export function PackagesPage() {
       />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {packages.data?.items.map((p) => (
-          <Card key={p.id} className="relative overflow-hidden">
-            <div className="absolute inset-x-0 top-0 h-px bg-primary/40" />
+          <Card key={p.id} className="overflow-hidden transition-colors hover:border-border-strong">
             <CardBody>
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -124,7 +123,9 @@ export function PackagesPage() {
           </Card>
         ))}
         {!packages.isLoading && !packages.data?.items.length && (
-          <Card className="col-span-full p-10 text-center text-sm text-muted">No packages yet. Create one to start provisioning.</Card>
+          <Card className="col-span-full">
+            <EmptyState icon={<Boxes className="h-4 w-4" />} title="No packages yet" description="Create a package to define limits and features for new accounts." action={isAdmin ? <Button size="sm" variant="secondary" onClick={() => setCreating(true)}>New package</Button> : undefined} />
+          </Card>
         )}
       </div>
 

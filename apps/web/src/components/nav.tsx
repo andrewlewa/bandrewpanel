@@ -37,6 +37,36 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+export type PageArchetype = 'overview' | 'index' | 'detail' | 'workbench' | 'monitor' | 'settings';
+
+export const pageArchetypes: Record<string, PageArchetype> = {
+  dashboard: 'overview',
+  accounts: 'index',
+  'account-detail': 'detail',
+  nodes: 'index',
+  packages: 'index',
+  resellers: 'index',
+  files: 'workbench',
+  domains: 'index',
+  dns: 'workbench',
+  mail: 'index',
+  webmail: 'workbench',
+  databases: 'index',
+  ssl: 'index',
+  cron: 'index',
+  apps: 'index',
+  wordpress: 'index',
+  developer: 'workbench',
+  backups: 'index',
+  ftp: 'index',
+  security: 'monitor',
+  monitoring: 'monitor',
+  services: 'monitor',
+  audit: 'monitor',
+  settings: 'settings',
+  profile: 'settings',
+};
+
 export function navigationFor(role: Role): NavGroup[] {
   if (role === 'admin') {
     return [
@@ -45,7 +75,7 @@ export function navigationFor(role: Role): NavGroup[] {
         items: [{ label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard }],
       },
       {
-        label: 'Infrastructure',
+        label: 'Fleet',
         items: [
           { label: 'Nodes', to: '/nodes', icon: Server },
           { label: 'Monitoring', to: '/monitoring', icon: Activity },
@@ -61,7 +91,7 @@ export function navigationFor(role: Role): NavGroup[] {
         ],
       },
       {
-        label: 'Services',
+        label: 'Hosting',
         items: [
           { label: 'DNS', to: '/dns', icon: Globe2 },
           { label: 'Email', to: '/mail', icon: Mail },
@@ -79,7 +109,7 @@ export function navigationFor(role: Role): NavGroup[] {
         ],
       },
       {
-        label: 'System',
+        label: 'Settings',
         items: [
           { label: 'Settings', to: '/settings', icon: Settings },
           { label: 'Developer', to: '/developer', icon: Terminal },
@@ -100,7 +130,7 @@ export function navigationFor(role: Role): NavGroup[] {
         ],
       },
       {
-        label: 'Services',
+        label: 'Hosting',
         items: [
           { label: 'DNS', to: '/dns', icon: Globe2 },
           { label: 'Backups', to: '/backups', icon: Archive },
@@ -128,14 +158,12 @@ export function navigationFor(role: Role): NavGroup[] {
         { label: 'Developer', to: '/developer', icon: Terminal },
         { label: 'Backups', to: '/backups', icon: Archive },
         { label: 'FTP / SFTP', to: '/ftp', icon: FileText },
+        { label: 'Monitoring', to: '/monitoring', icon: Activity },
       ],
     },
     {
-      label: 'Insights',
-      items: [
-        { label: 'Monitoring', to: '/monitoring', icon: Activity },
-        { label: 'Security', to: '/security', icon: ShieldCheck },
-      ],
+      label: 'Security',
+      items: [{ label: 'Security', to: '/security', icon: ShieldCheck }],
     },
     { label: 'Account', items: [{ label: 'Profile & Security', to: '/profile', icon: KeyRound }] },
   ];
