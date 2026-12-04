@@ -37,6 +37,11 @@ and stored with SHA-256 checksums. Scheduled backups run from the control plane
 every minute and respect each account's frequency, hour, and retention. Off-site
 copies support S3-compatible storage, SFTP, FTP and WebDAV through rclone.
 
+The installer also installs `/usr/local/sbin/bpanel-backup` and a daily 03:15
+cron entry. It writes a gzipped PostgreSQL dump and a tarball of
+`/etc/bpanel` to `/var/backups/bpanel/` and keeps seven days. Run it manually
+with `sudo /usr/local/sbin/bpanel-backup`.
+
 Back up the control plane itself:
 
 ```bash

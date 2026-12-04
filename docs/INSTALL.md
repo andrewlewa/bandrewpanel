@@ -8,8 +8,9 @@ nodes run only the agent.
 
 - Debian 12/13 or Ubuntu 24.04/26.04, root access, systemd
 - A hostname with an A/AAAA record pointing at the server (for HTTPS)
-- At least 2 GB RAM and 10 GB free disk for the panel host
-- Ports 80/443 open to users; port 8443 reachable only from the control plane
+- At least 1 GB RAM with 2 GB swap for a pilot, 2 GB+ RAM recommended; 10 GB free disk
+- Ports 80/443 open to users; 8443 reachable only from the control plane. Open the
+  mail, DNS and FTP ports only when those features are exposed.
 
 ## Private repository
 
