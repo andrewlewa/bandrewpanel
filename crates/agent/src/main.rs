@@ -110,6 +110,9 @@ async fn serve(config_path: Option<PathBuf>) -> Result<()> {
     if !nix::unistd::Uid::effective().is_root() {
         tracing::warn!("agent is not running as root; privileged operations will fail");
     }
+    if let Err(err) = ops::sites::ensure_default_https().await {
+        tracing::warn!("could not install the default HTTPS vhost: {err}");
+    }
     let addr: SocketAddr = config.bind.parse().context("invalid bind address")?;
     let state = Arc::new(AppState {
         config: config.clone(),

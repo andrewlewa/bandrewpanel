@@ -64,6 +64,89 @@ fn require_nginx() -> AgentResult<()> {
     Ok(())
 }
 
+/// Install a catch-all vhost so an HTTPS request for a hostname without its
+/// own certificate never falls through to the panel's certificate and UI.
+pub async fn ensure_default_https() -> AgentResult<()> {
+    if !util::command_exists("nginx") {
+        return Ok(());
+    }
+    tokio::fs::create_dir_all(SSL_DIR).await?;
+    let cert = Path::new(SSL_DIR).join("default.crt");
+    let key = Path::new(SSL_DIR).join("default.key");
+    if !cert.exists() || !key.exists() {
+        let out = util::run(
+            "openssl",
+            [
+                "req",
+                "-x509",
+                "-newkey",
+                "rsa:2048",
+                "-nodes",
+                "-days",
+                "3650",
+                "-keyout",
+                key.to_string_lossy().as_ref(),
+                "-out",
+                cert.to_string_lossy().as_ref(),
+                "-subj",
+                "/CN=bpanel.invalid",
+                "-addext",
+                "subjectAltName=DNS:bpanel.invalid",
+            ],
+        )
+        .await?;
+        if !out.status.success() {
+            return Err(AgentError::internal(format!(
+                "could not create the default TLS certificate: {}",
+                util::truncate(String::from_utf8_lossy(&out.stderr).trim(), 500)
+            )));
+        }
+    }
+    let config = r#"# Managed by BPanel — do not edit.
+# Unmatched HTTP/HTTPS hostnames are rejected instead of exposing the panel.
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+    return 404;
+}
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name _;
+    ssl_certificate /etc/bpanel/ssl/default.crt;
+    ssl_certificate_key /etc/bpanel/ssl/default.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    return 444;
+}
+"#;
+    let path = Path::new("/etc/nginx/conf.d/00-bpanel-default.conf");
+    if let Ok(current) = tokio::fs::read_to_string(path).await {
+        if current == config {
+            return Ok(());
+        }
+    }
+    let previous = tokio::fs::read(path).await.ok();
+    util::write_atomic(path, config.as_bytes(), 0o644).await?;
+    let test = util::run("nginx", ["-t"]).await?;
+    if !test.status.success() {
+        match previous {
+            Some(bytes) => {
+                let _ = util::write_atomic(path, &bytes, 0o644).await;
+            }
+            None => {
+                let _ = tokio::fs::remove_file(path).await;
+            }
+        }
+        return Err(AgentError::internal(format!(
+            "nginx rejected the default vhost: {}",
+            util::truncate(String::from_utf8_lossy(&test.stderr).trim(), 800)
+        )));
+    }
+    let _ = reload_nginx().await;
+    Ok(())
+}
+
 fn ssl_cert(domain: &str) -> PathBuf {
     PathBuf::from(SSL_DIR).join(format!("{domain}.crt"))
 }

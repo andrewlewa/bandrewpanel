@@ -154,6 +154,10 @@ sudo systemctl enable --now bpanel-agent
   installation.
 - For certificate renewal, keep port 80 reachable; the API renews certificates
   within 30 days of expiry every six hours.
+- The agent installs a catch-all nginx vhost (`00-bpanel-default.conf`). Hosts
+  without their own certificate are rejected instead of falling through to the
+  panel certificate and UI. Issue a certificate for each new site from
+  **SSL/TLS** before pointing users at its HTTPS URL.
 
 ## Upgrades
 
