@@ -110,11 +110,14 @@ async fn serve(config_path: Option<PathBuf>) -> Result<()> {
     if !nix::unistd::Uid::effective().is_root() {
         tracing::warn!("agent is not running as root; privileged operations will fail");
     }
+    let web_server = config.web_server.to_ascii_lowercase();
     let use_ols = matches!(
-        config.web_server.to_ascii_lowercase().as_str(),
-        "openlitespeed" | "ols"
+        web_server.as_str(),
+        "openlitespeed" | "ols" | "nginx-ols" | "hybrid" | "ols-proxy"
     );
-    if !use_ols {
+    let use_ols_direct = matches!(web_server.as_str(), "openlitespeed" | "ols");
+    let use_ols_proxy = matches!(web_server.as_str(), "nginx-ols" | "hybrid" | "ols-proxy");
+    if !use_ols_direct {
         if let Err(err) = ops::sites::ensure_default_https().await {
             tracing::warn!("could not install the default HTTPS vhost: {err}");
         }
@@ -128,6 +131,11 @@ async fn serve(config_path: Option<PathBuf>) -> Result<()> {
     if use_ols {
         if let Err(err) = ops::ols::ensure_default(&state).await {
             tracing::warn!("could not initialize OpenLiteSpeed sites: {err}");
+        }
+    }
+    if use_ols_proxy {
+        if let Err(err) = ops::sites::sync_proxy_vhosts(&state).await {
+            tracing::warn!("could not initialize the nginx OpenLiteSpeed edge: {err}");
         }
     }
 

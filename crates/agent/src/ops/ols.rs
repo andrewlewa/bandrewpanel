@@ -55,6 +55,15 @@ struct OlsMeta {
     index_files: Vec<String>,
     #[serde(default)]
     php_ini: BTreeMap<String, String>,
+    #[serde(default)]
+    created_at: String,
+}
+
+fn proxy_mode(state: &AppState) -> bool {
+    matches!(
+        state.config.web_server.to_ascii_lowercase().as_str(),
+        "nginx-ols" | "hybrid" | "ols-proxy"
+    )
 }
 
 fn require_ols() -> AgentResult<()> {
@@ -75,6 +84,18 @@ async fn restart() -> AgentResult<()> {
         )));
     }
     Ok(())
+}
+
+/// Reload the generated OLS configuration without dropping in-flight
+/// requests. Falls back to a restart if this build has no reload support.
+pub async fn reload(_state: &AppState) -> AgentResult<()> {
+    let out = util::run("/usr/local/lsws/bin/lswsctrl", ["reload"]).await;
+    if let Ok(out) = out {
+        if out.status.success() {
+            return Ok(());
+        }
+    }
+    restart().await
 }
 
 fn site_dir(state: &AppState) -> PathBuf {
@@ -179,6 +200,37 @@ fn php_ini_lines(meta: &OlsMeta) -> String {
         .collect()
 }
 
+fn htaccess_exists(meta: &OlsMeta) -> bool {
+    !meta.docroot.is_empty()
+        && Path::new(&meta.docroot).join(".htaccess").is_file()
+        && std::fs::metadata(Path::new(&meta.docroot).join(".htaccess"))
+            .map(|m| m.len() > 0)
+            .unwrap_or(false)
+}
+
+fn proxy_backend(target: &str) -> Option<(String, bool)> {
+    let (scheme, rest) = target.split_once("://")?;
+    let secure = match scheme.to_ascii_lowercase().as_str() {
+        "http" => false,
+        "https" => true,
+        _ => return None,
+    };
+    let authority = rest.split('/').next()?.trim();
+    if authority.is_empty()
+        || !authority
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || ".-_:[]".contains(c))
+    {
+        return None;
+    }
+    let address = if authority.contains(':') {
+        authority.to_string()
+    } else {
+        format!("{authority}:{}", if secure { 443 } else { 80 })
+    };
+    Some((address, secure))
+}
+
 fn index_line(meta: &OlsMeta) -> String {
     let mut files = meta
         .index_files
@@ -218,6 +270,17 @@ accesslog {home}/logs/{domain}.ols.access.log {{\n  useServer               0\n 
             meta.home.clone()
         },
     );
+
+    if meta.kind == "proxy" {
+        if let Some(target) = &meta.proxy_target {
+            if let Some((address, secure)) = proxy_backend(target) {
+                out.push_str(&format!(
+                    "\nextprocessor bpanel_app {{\n  type proxy\n  address {address}\n  maxConns 100\n  initTimeout 60\n  retryTimeout 0\n  persistConn 1\n  respBuffer 0\n{secure_line}}}\n",
+                    secure_line = if secure { "  secure 1\n" } else { "" }
+                ));
+            }
+        }
+    }
 
     if meta.kind == "php" {
         if let Some(version) = &meta.php_version {
@@ -266,7 +329,7 @@ scriptHandler {{\n  add                     lsapi:{name} php\n}}\n",
     if meta.force_https && meta.ssl && site_cert(&meta.domain).exists() {
         rules.push_str("RewriteCond %{HTTPS} !=on\nRewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]\n");
     }
-    if meta.kind == "php" {
+    if meta.kind == "php" && !htaccess_exists(meta) {
         rules.push_str("RewriteCond %{REQUEST_FILENAME} !-f\nRewriteCond %{REQUEST_FILENAME} !-d\nRewriteRule ^ index.php [L]\n");
     }
     if meta.kind == "redirect" {
@@ -275,7 +338,17 @@ scriptHandler {{\n  add                     lsapi:{name} php\n}}\n",
             rules.push_str(&format!("RewriteRule ^ {target} [R={code},L]\n"));
         }
     }
-    let mut context = String::from("context / {\n  allowBrowse 1\n  location $DOC_ROOT/\n");
+    let proxy_app = meta.kind == "proxy"
+        && meta
+            .proxy_target
+            .as_deref()
+            .and_then(proxy_backend)
+            .is_some();
+    let mut context = if proxy_app {
+        String::from("context / {\n  type proxy\n  handler bpanel_app\n  addDefaultCharset off\n")
+    } else {
+        String::from("context / {\n  allowBrowse 1\n  location $DOC_ROOT/\n")
+    };
     let mut access_block = String::new();
     if let Some(extras) = extras {
         for rule in extras.redirects.iter().take(100) {
@@ -463,7 +536,11 @@ async fn ensure_main_include() -> AgentResult<()> {
 
 async fn write_global(state: &AppState) -> AgentResult<()> {
     let metas = site_metas(state).await?;
-    let panel = write_panel(state).await?;
+    let panel = if proxy_mode(state) {
+        None
+    } else {
+        write_panel(state).await?
+    };
     let mut generated =
         String::from("# Managed by BPanel — generated OpenLiteSpeed listeners and vhosts\n");
     let mut http_maps = String::new();
@@ -502,7 +579,7 @@ async fn write_global(state: &AppState) -> AgentResult<()> {
         }
         let name = vhost_name(&meta.domain);
         generated.push_str(&format!(
-            "virtualHost {name} {{\n  vhRoot {dir}\n  configFile conf/vhosts/{domain}/vhconf.conf\n  allowSymbolLink 1\n  enableScript 1\n  restrained 1\n  setUIDMode 2\n}}\n",
+            "virtualHost {name} {{\n  vhRoot {dir}\n  configFile conf/vhosts/{domain}/vhconf.conf\n  allowSymbolLink 0\n  enableScript 1\n  restrained 1\n  setUIDMode 2\n}}\n",
             name = name,
             dir = dir.display(),
             domain = meta.domain
@@ -522,12 +599,22 @@ async fn write_global(state: &AppState) -> AgentResult<()> {
             "The default OpenLiteSpeed TLS certificate is missing",
         ));
     }
+    let (bind, http_port, https_port) = if proxy_mode(state) {
+        (
+            "127.0.0.1",
+            state.config.backend_http_port,
+            state.config.backend_https_port,
+        )
+    } else {
+        ("*", state.config.web_http_port, state.config.web_https_port)
+    };
     generated.push_str(&format!(
-        "\nlistener BPanelHTTP {{\n  address *:{http_port}\n  secure 0\n{http_maps}}}\n\nlistener BPanelHTTPS {{\n  address *:{https_port}\n  secure 1\n  keyFile {}\n  certFile {}\n  certChain 1\n{https_maps}}}\n",
+        "\nlistener BPanelHTTP {{\n  address {bind}:{http_port}\n  secure 0\n{http_maps}}}\n\nlistener BPanelHTTPS {{\n  address {bind}:{https_port}\n  secure 1\n  keyFile {}\n  certFile {}\n  certChain 1\n{https_maps}}}\n",
         default_key.display(),
         default_cert.display(),
-        http_port = state.config.web_http_port,
-        https_port = state.config.web_https_port
+        bind = bind,
+        http_port = http_port,
+        https_port = https_port
     ));
 
     tokio::fs::create_dir_all(Path::new(OLS_CONF).join("bpanel"))

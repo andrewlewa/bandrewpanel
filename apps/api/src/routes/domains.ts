@@ -83,6 +83,14 @@ async function domainContext(req: Parameters<typeof resolveAccount>[0], id: stri
   return row;
 }
 
+function htaccessRelativePath(domain: DomainContext): string {
+  if (domain.docroot === domain.home_dir) return '.htaccess';
+  if (domain.docroot.startsWith(`${domain.home_dir}/`)) {
+    return `${domain.docroot.slice(domain.home_dir.length + 1)}/.htaccess`;
+  }
+  return 'public_html/.htaccess';
+}
+
 async function syncDomainExtras(domain: DomainContext): Promise<unknown> {
   const [redirects, privacy] = await Promise.all([
     query<{ path: string; target: string; code: number }>(
@@ -302,6 +310,36 @@ export async function domainRoutes(app: FastifyInstance): Promise<void> {
     }
     await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'domain.settings', targetType: 'domain', targetId: domain.id, accountId: domain.account_id, nodeId: domain.node_id, metadata: { keys: Object.keys(body) } });
     return reply.send({ ok: true, data: { settings: next } });
+  });
+
+  app.get<{ Params: { id: string } }>('/api/v1/domains/:id/htaccess', async (req, reply) => {
+    requireRole(req, 'admin', 'reseller', 'client');
+    const domain = await domainContext(req, req.params.id);
+    await resolveAccount(req, domain.account_id);
+    const node = await getAgentNode(domain.node_id);
+    const path = htaccessRelativePath(domain);
+    try {
+      const data = await agentCall<{ content: string }>(node, 'files.read', { username: domain.username, path }, { timeoutMs: 30_000 });
+      return reply.send({ ok: true, data: { path, content: data.content, exists: true } });
+    } catch (err) {
+      const details = err as { details?: { code?: string } };
+      if (details.details?.code === 'not_found' || details.details?.code === 'not_found_file') {
+        return reply.send({ ok: true, data: { path, content: '', exists: false } });
+      }
+      throw err;
+    }
+  });
+
+  app.put<{ Params: { id: string }; Body: { content: string } }>('/api/v1/domains/:id/htaccess', async (req, reply) => {
+    const actor = requireRole(req, 'admin', 'reseller', 'client');
+    const domain = await domainContext(req, req.params.id);
+    await resolveAccount(req, domain.account_id);
+    const body = z.object({ content: z.string().max(131_072) }).parse(req.body ?? {});
+    const node = await getAgentNode(domain.node_id);
+    const path = htaccessRelativePath(domain);
+    const data = await agentCall(node, 'files.write', { username: domain.username, path, content: body.content }, { timeoutMs: 60_000 });
+    await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'domain.htaccess_save', targetType: 'domain', targetId: domain.id, accountId: domain.account_id, nodeId: domain.node_id, metadata: { path, bytes: body.content.length } });
+    return reply.send({ ok: true, data });
   });
 
   app.post<{ Params: { id: string }; Body: { extension: string } }>('/api/v1/domains/:id/php/extensions/install', async (req, reply) => {

@@ -61,7 +61,7 @@ Legend: **Tested**, **Implemented**, **Partial**, **Integration**, **Not yet**.
 | DNS | zones/records, DNSSEC, templates | Partial | templates table; cluster/sync not yet |
 | IP | inventory, shared/dedicated, IPv4/IPv6, rDNS | Implemented | OS IP changes are manual |
 | Mail server | Postfix/Dovecot, queue, DKIM/SPF/DMARC | Tested | rate limiting/reputation not yet |
-| Web server | OpenLiteSpeed or nginx vhosts, isolated PHP, logs | Tested | node agent selects the backend with `web_server` |
+| Web server | nginx edge proxy to OpenLiteSpeed, isolated PHP, logs | Tested | node agent selects `nginx-ols`; direct nginx and direct OLS remain fallbacks |
 | Database server | config/users/remote/repair | Partial | DB-level operations; server config editor not yet |
 | Backup | schedules, retention, destinations, account restore | Tested | full-server backup not yet |
 | Security | brute force, firewall, policies, advisor | Partial | WAF rules not bundled; ClamAV mail scanning available |

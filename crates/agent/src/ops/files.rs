@@ -288,6 +288,12 @@ pub async fn write(state: &AppState, params: Value) -> AgentResult<Value> {
         ));
     }
     let target = util::resolve_for_write(&home, &rel).await?;
+    if crate::ops::sites::htaccess_validation_required(state)
+        && crate::ops::sites::is_htaccess_path(&target)
+    {
+        crate::ops::sites::validate_htaccess(content)
+            .map_err(|message| AgentError::bad_request("invalid_htaccess", message))?;
+    }
     if target == home {
         return Err(AgentError::forbidden(
             "Refusing to overwrite the home directory",
@@ -307,6 +313,11 @@ pub async fn write(state: &AppState, params: Value) -> AgentResult<Value> {
     util::write_atomic(&target, content.as_bytes(), mode).await?;
     let (uid, gid) = util::uid_gid(&username)?;
     util::set_owner(&target, uid, gid)?;
+    if crate::ops::sites::htaccess_validation_required(state)
+        && crate::ops::sites::is_htaccess_path(&target)
+    {
+        crate::ops::sites::refresh_htaccess(state, &target).await?;
+    }
     Ok(entry_json(&home, &target))
 }
 
@@ -356,11 +367,28 @@ pub async fn rename(state: &AppState, params: Value) -> AgentResult<Value> {
     if dst.exists() {
         return Err(AgentError::conflict("The destination already exists"));
     }
+    if crate::ops::sites::htaccess_validation_required(state)
+        && crate::ops::sites::is_htaccess_path(&dst)
+    {
+        let data = tokio::fs::read(&src).await.map_err(|_| {
+            AgentError::bad_request("invalid_htaccess", "The source must be a readable file")
+        })?;
+        let text = std::str::from_utf8(&data).map_err(|_| {
+            AgentError::bad_request("invalid_htaccess", "The .htaccess file must be UTF-8 text")
+        })?;
+        crate::ops::sites::validate_htaccess(text)
+            .map_err(|message| AgentError::bad_request("invalid_htaccess", message))?;
+    }
     tokio::fs::rename(&src, &dst)
         .await
         .map_err(util::friendly_io)?;
     let (uid, gid) = util::uid_gid(&username)?;
     util::set_owner(&dst, uid, gid)?;
+    if crate::ops::sites::htaccess_validation_required(state)
+        && (crate::ops::sites::is_htaccess_path(&src) || crate::ops::sites::is_htaccess_path(&dst))
+    {
+        crate::ops::sites::refresh_htaccess(state, &dst).await?;
+    }
     Ok(entry_json(&home, &dst))
 }
 
@@ -380,6 +408,18 @@ pub async fn copy(state: &AppState, params: Value) -> AgentResult<Value> {
     if dst.exists() {
         return Err(AgentError::conflict("The destination already exists"));
     }
+    if crate::ops::sites::htaccess_validation_required(state)
+        && crate::ops::sites::is_htaccess_path(&dst)
+    {
+        let data = tokio::fs::read(&src).await.map_err(|_| {
+            AgentError::bad_request("invalid_htaccess", "The source must be a readable file")
+        })?;
+        let text = std::str::from_utf8(&data).map_err(|_| {
+            AgentError::bad_request("invalid_htaccess", "The .htaccess file must be UTF-8 text")
+        })?;
+        crate::ops::sites::validate_htaccess(text)
+            .map_err(|message| AgentError::bad_request("invalid_htaccess", message))?;
+    }
     let src_clone = src.clone();
     let dst_clone = dst.clone();
     tokio::task::spawn_blocking(move || copy_recursive(&src_clone, &dst_clone))
@@ -387,6 +427,11 @@ pub async fn copy(state: &AppState, params: Value) -> AgentResult<Value> {
         .map_err(|e| AgentError::internal(format!("copy failed: {e}")))??;
     let (uid, gid) = util::uid_gid(&username)?;
     chown_tree(&dst, uid, gid);
+    if crate::ops::sites::htaccess_validation_required(state)
+        && crate::ops::sites::is_htaccess_path(&dst)
+    {
+        crate::ops::sites::refresh_htaccess(state, &dst).await?;
+    }
     Ok(entry_json(&home, &dst))
 }
 
@@ -438,8 +483,13 @@ pub async fn delete(state: &AppState, params: Value) -> AgentResult<Value> {
         .get("permanent")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
+    let refresh_htaccess = crate::ops::sites::htaccess_validation_required(state)
+        && crate::ops::sites::is_htaccess_path(&target);
     if permanent {
         remove_path(&target).await?;
+        if refresh_htaccess {
+            crate::ops::sites::refresh_htaccess(state, &target).await?;
+        }
         return Ok(json!({ "deleted": true, "permanent": true, "path": rel }));
     }
     let trash = home.join(".bpanel-trash");
@@ -473,6 +523,9 @@ pub async fn delete(state: &AppState, params: Value) -> AgentResult<Value> {
         .await
         .map_err(util::friendly_io)?;
     util::set_owner(&dest, uid, gid)?;
+    if refresh_htaccess {
+        crate::ops::sites::refresh_htaccess(state, &target).await?;
+    }
     Ok(json!({ "deleted": true, "trashed": true, "trash_id": meta["id"], "path": rel }))
 }
 
@@ -692,6 +745,15 @@ pub async fn upload(
     if target.exists() && !overwrite {
         return Err(AgentError::conflict("A file with that name already exists"));
     }
+    if crate::ops::sites::htaccess_validation_required(state)
+        && crate::ops::sites::is_htaccess_path(&target)
+    {
+        let text = std::str::from_utf8(&data).map_err(|_| {
+            AgentError::bad_request("invalid_htaccess", "The .htaccess file must be UTF-8 text")
+        })?;
+        crate::ops::sites::validate_htaccess(text)
+            .map_err(|message| AgentError::bad_request("invalid_htaccess", message))?;
+    }
     if let Some(parent) = target.parent() {
         tokio::fs::create_dir_all(parent)
             .await
@@ -721,6 +783,11 @@ pub async fn upload(
         .await
         .map_err(util::friendly_io)?;
     util::set_owner(&target, uid, gid)?;
+    if crate::ops::sites::htaccess_validation_required(state)
+        && crate::ops::sites::is_htaccess_path(&target)
+    {
+        crate::ops::sites::refresh_htaccess(state, &target).await?;
+    }
     Ok(
         json!({ "uploaded": true, "path": path, "size": data.len(), "file": entry_json(&home, &target) }),
     )

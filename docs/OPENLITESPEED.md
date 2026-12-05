@@ -1,36 +1,75 @@
-# OpenLiteSpeed backend
+# nginx edge + OpenLiteSpeed backend
 
-BPanel can serve customer websites with **OpenLiteSpeed (OLS)** instead of nginx. The node agent
-owns all generated configuration; the panel never writes web-server files directly.
+BPanel runs customer websites behind **OpenLiteSpeed (OLS)** while **nginx remains the public
+edge and panel management front**. nginx terminates TLS, serves the panel/API and proxies each
+customer hostname to an isolated OLS vhost on loopback. This keeps management on nginx while
+giving customer sites OLS/LSAPI and per-site `.htaccess` support.
 
-## How the backend is selected
+```
+client :443 -> nginx edge (TLS, ACLs, panel, ACME)
+                    |
+                    +-- panel/API -> 127.0.0.1:7000
+                    +-- site host -> 127.0.0.1:8448 (OLS HTTPS, SNI per vhost)
+                                     or 127.0.0.1:8080 (OLS HTTP)
+```
+
+OLS only listens on loopback and is never a public origin.
+
+## Backend modes
 
 `/etc/bpanel/agent.toml`:
 
 ```toml
-web_server = "openlitespeed" # or "nginx"
+web_server = "nginx-ols" # nginx public edge + OpenLiteSpeed website backend
 web_http_port = 80
 web_https_port = 443
+backend_http_port = 8080   # loopback OLS HTTP
+backend_https_port = 8448  # loopback OLS HTTPS/SNI
 panel_domain = "panel.example.com"
 ```
 
-`nginx` remains the default for compatibility. With `openlitespeed`, the agent routes every site
-operation (`create`, `delete`, `suspend`, `unsuspend`, `extras_sync`, `php_version`, SSL) through
-`crates/agent/src/ops/ols.rs`. The two backends share the same per-domain metadata in
-`/var/lib/bpanel/sites/<domain>.json`, so switching a node is a configuration change, not a fork.
+| `web_server` | Behaviour |
+| --- | --- |
+| `nginx` | nginx serves websites directly with PHP-FPM (legacy mode) |
+| `nginx-ols` / `hybrid` / `ols-proxy` | nginx edge proxies websites to loopback OLS (recommended) |
+| `openlitespeed` / `ols` | direct OLS public listener (fallback, no nginx edge) |
+
+The node agent owns all generated configuration; the panel never writes web-server files
+directly. The same per-domain metadata in `/var/lib/bpanel/sites/<domain>.json` drives both
+backends.
 
 ## Generated layout
 
-- `/usr/local/lsws/conf/bpanel/generated.conf` — one HTTP and one HTTPS listener plus the vhost map.
-- `/usr/local/lsws/conf/vhosts/<domain>/vhconf.conf` — one native OLS vhost per customer site.
-- `/usr/local/lsws/conf/vhosts/panel/vhconf.conf` — reverse proxy to `127.0.0.1:7000` for BPanel.
-- `/var/lib/bpanel/ols-extras/<domain>.json` — the safe per-site rules copied from the panel.
-- `/etc/bpanel/ssl/` — site certificates installed by the agent; the listener uses a default
-  self-signed certificate for hosts without their own TLS certificate.
+- nginx:
+  - `/etc/nginx/sites-available/<domain>.conf` — public HTTP/HTTPS edge for the website;
+  - `/etc/nginx/conf.d/00-bpanel-proxy-map.conf` — WebSocket/`Connection` map;
+  - `/etc/nginx/conf.d/bpanel-suspended-<domain>.conf` — 403 block while suspended;
+  - the panel vhost is managed separately and still proxies `/` to the API on `127.0.0.1:7000`.
+- OpenLiteSpeed:
+  - `/usr/local/lsws/conf/bpanel/generated.conf` — loopback HTTP/HTTPS listeners and vhost map;
+  - `/usr/local/lsws/conf/vhosts/<domain>/vhconf.conf` — one OLS vhost per site;
+  - `/var/lib/bpanel/ols-extras/<domain>.json` — per-site rules from the panel;
+  - `/etc/bpanel/ssl/` — site certificates and the default listener certificate.
 
-Only `/usr/local/lsws/conf/bpanel/*.conf` is generated. The stock OLS files are not rewritten,
-apart from adding one `include /usr/local/lsws/conf/bpanel/*.conf` line and setting the server
-user/group to `www-data`.
+Only `/usr/local/lsws/conf/bpanel/*.conf` is generated. The stock OLS files are not rewritten
+apart from one include line and the server user/group (`www-data`).
+
+## nginx edge security
+
+The generated site vhost:
+
+- terminates TLS with the site's `/etc/bpanel/ssl/<domain>.crt` certificate;
+- proxies with `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`, WebSocket upgrade
+  and SNI (`proxy_ssl_name $host`);
+- serves `/.well-known/acme-challenge/` from the site document root for certbot;
+- denies direct access to dotfiles including `.htaccess`;
+- denies backup/database/archive-looking paths at the edge;
+- adds `nosniff`, `SAMEORIGIN` and a strict referrer policy;
+- exposes only nginx on 80/443. OLS listeners bind `127.0.0.1`.
+
+The panel vhost serves ACME from `/var/www/html/.well-known/acme-challenge/` before proxying
+everything else to the API. Keep that location when editing the panel vhost or panel
+certificate renewal will fail.
 
 ## PHP isolation
 
@@ -41,35 +80,46 @@ account (for example `demo`), never as `www-data` or root. `phpIniOverride` cont
 - private upload/session/temp directories under the account home;
 - only allow-listed PHP values from the panel's PHP tab.
 
-Allowing arbitrary `php.ini` files or arbitrary `.so` uploads would let one customer execute
-code in another customer's process or destabilise the web server. BPanel therefore exposes a
-safe allow-list of PHP directives (memory, uploads, execution time, input limits, session,
-opcache and realpath settings) and keeps native extension installation under administrator
-control. An administrator can install a vetted `lsphp<version>-<extension>` package on the node
-from the website's PHP tab; the extension is then available to websites using that PHP version.
+Native extension installation stays administrator-controlled: the PHP tab can install a vetted
+`lsphp<version>-<extension>` package on the website's node. Arbitrary `.so` uploads are
+intentionally disabled. The panel API also rejects unsupported `php_ini` keys and unsafe values.
 
-OpenLiteSpeed's per-vhost `autoLoadHtaccess` support is enabled, so a website's own
-`.htaccess` mod_rewrite rules are read for that vhost only. OLS caches these rules; after editing
-an existing `.htaccess` file the node must be restarted (the agent startup does this) before the
-new rules take effect. Non-rewrite Apache directives are ignored.
+## .htaccess
+
+OLS per-vhost `autoLoadHtaccess` is enabled. A website's `.htaccess` is read only by that site's
+OLS process and cannot change nginx, the panel or another vhost.
+
+BPanel adds a validation layer before a `.htaccess` file reaches disk (file manager, editor,
+upload, rename and copy paths):
+
+- allows `RewriteEngine`, `RewriteBase`, `RewriteCond`, `RewriteRule`, safe `Options` flags,
+  `DirectoryIndex`, `ErrorDocument`, `AddType` (without PHP/CGI mappings), `AddEncoding`,
+  `AddDefaultCharset`, `DefaultLanguage`, `LanguagePriority` and `Header`;
+- allows only `<IfModule mod_rewrite.c>` / `<IfModule mod_rewrite>` blocks;
+- rejects PHP handlers/flags, `SetHandler`, `AddHandler`, auth directives, module loading,
+  proxy/environment rewrite flags (`P`, `PROXY`, `E`, `ENV`) and Apache sections;
+- limits the file to 128 KB and rejects NUL bytes.
+
+When a site has a non-empty `.htaccess`, BPanel removes the automatic front-controller rewrite
+from the OLS vhost so customer rules run first. Saving, uploading, renaming, copying or deleting
+`.htaccess` regenerates the vhost and reloads OLS automatically. A write through SFTP or FTP
+bypasses the panel validator; OLS still limits the file to its per-vhost rewrite engine.
+Non-rewrite Apache directives are not supported.
 
 ## Certificates
 
-Site certificates are obtained by `certbot` using the site's document root as a webroot. The
-agent installs the certificate into `/etc/bpanel/ssl/<domain>.{crt,key}` and regenerates the
-vhost only after the certificate is present. The panel domain uses
-`/var/www/html` for ACME HTTP-01 renewals; its OLS vhost has a small
-`/.well-known/` static context before the API proxy.
+Site certificates are obtained by `certbot` using the document root as a webroot. nginx serves the
+HTTP-01 challenge at the edge, and OLS receives normal traffic only after nginx succeeds.
+`certbot renew --dry-run` succeeds for the panel, demo and dev3 certificates in this
+configuration.
 
-## Cutover from nginx
+## Migration from direct OLS (completed on the dev node)
 
-1. Build and install the agent from this repository.
-2. Stop and disable nginx: `systemctl disable --now nginx`.
-3. Set `web_server = "openlitespeed"`, the ports and `panel_domain` in `/etc/bpanel/agent.toml`.
-4. `systemctl restart bpanel-agent` — it generates the listeners and vhosts and restarts OLS.
-5. Verify the panel, each customer domain and a PHP file over HTTPS.
-6. Keep a copy of `/etc/nginx` until the migration is accepted.
-
-On this deployment the panel, demo site and test site were verified on OLS, including PHP
-execution as the account user, per-site headers/IP rules, certificate SNI and certbot dry-run
-renewals for the panel, demo and test domains.
+1. Deploy the agent with this mode.
+2. Back up `/etc/bpanel/agent.toml`, `/etc/nginx` and `/usr/local/lsws/conf/bpanel`.
+3. Set `web_server = "nginx-ols"`, `backend_http_port = 8080`,
+   `backend_https_port = 8448` and `panel_domain`.
+4. `systemctl restart bpanel-agent`.
+5. The agent writes the loopback OLS listener, migrates each site vhost to an nginx proxy vhost,
+   tests nginx and starts/enables nginx. Verify panel, each site and a PHP file.
+6. Keep the backups until the edge has been accepted.

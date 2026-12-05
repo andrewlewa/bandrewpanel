@@ -27,6 +27,10 @@ pub struct Config {
     pub web_http_port: u16,
     #[serde(default = "default_https_port")]
     pub web_https_port: u16,
+    #[serde(default = "default_backend_http_port")]
+    pub backend_http_port: u16,
+    #[serde(default = "default_backend_https_port")]
+    pub backend_https_port: u16,
     #[serde(default)]
     pub panel_domain: String,
     #[serde(default)]
@@ -60,6 +64,12 @@ fn default_http_port() -> u16 {
 fn default_https_port() -> u16 {
     443
 }
+fn default_backend_http_port() -> u16 {
+    8080
+}
+fn default_backend_https_port() -> u16 {
+    8448
+}
 
 impl Default for Config {
     fn default() -> Self {
@@ -75,6 +85,8 @@ impl Default for Config {
             web_server: default_web_server(),
             web_http_port: default_http_port(),
             web_https_port: default_https_port(),
+            backend_http_port: default_backend_http_port(),
+            backend_https_port: default_backend_https_port(),
             panel_domain: String::new(),
             panel_url: None,
         }

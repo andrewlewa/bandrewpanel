@@ -64,6 +64,7 @@ const TABS = [
   { id: 'privacy', label: 'Privacy' },
   { id: 'access', label: 'Access & headers' },
   { id: 'php', label: 'PHP' },
+  { id: 'htaccess', label: '.htaccess' },
   { id: 'advanced', label: 'MIME & indexes' },
 ] as const;
 
@@ -84,12 +85,27 @@ export function DomainSettingsModal({ domainId, domainName, open, onOpenChange }
   const [accessMode, setAccessMode] = useState<'allow' | 'deny'>('deny');
   const [accessText, setAccessText] = useState('');
   const [headerText, setHeaderText] = useState('');
+  const [htaccessText, setHtaccessText] = useState('');
+  const [htaccessExists, setHtaccessExists] = useState(false);
+  const [htaccessBusy, setHtaccessBusy] = useState(false);
 
   const query = useQuery({
     queryKey: ['domain-settings', domainId],
     queryFn: () => api<Payload>(`/domains/${domainId}/settings`),
     enabled: open && Boolean(domainId),
   });
+
+  const htaccess = useQuery({
+    queryKey: ['domain-htaccess', domainId],
+    queryFn: () => api<{ content: string; exists: boolean; path: string }>(`/domains/${domainId}/htaccess`),
+    enabled: open && Boolean(domainId) && tab === 'htaccess',
+  });
+
+  useEffect(() => {
+    if (!htaccess.data) return;
+    setHtaccessText(htaccess.data.content);
+    setHtaccessExists(htaccess.data.exists);
+  }, [htaccess.data]);
 
   useEffect(() => {
     if (!query.data) return;
@@ -146,6 +162,21 @@ export function DomainSettingsModal({ domainId, domainName, open, onOpenChange }
       toast.error(apiErrorMessage(err));
     } finally {
       setExtensionBusy(false);
+    }
+  };
+
+  const saveHtaccess = async () => {
+    if (!domainId) return;
+    setHtaccessBusy(true);
+    try {
+      await api(`/domains/${domainId}/htaccess`, { method: 'PUT', json: { content: htaccessText } });
+      setHtaccessExists(htaccessText.length > 0);
+      toast.success('htaccess saved and applied');
+      await qc.invalidateQueries({ queryKey: ['domain-htaccess', domainId] });
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      setHtaccessBusy(false);
     }
   };
 
@@ -298,6 +329,22 @@ export function DomainSettingsModal({ domainId, domainName, open, onOpenChange }
                 )}
                 <div className="mt-3 flex justify-end"><Button size="sm" loading={busy} onClick={() => void save({ php_ini: Object.fromEntries(Object.entries(ini).filter(([, value]) => value.trim() !== '')) }, 'PHP settings applied')}>Apply PHP settings</Button></div>
               </div>
+            </div>
+          )}
+
+          {query.data && tab === 'htaccess' && (
+            <div className="space-y-4">
+              <section className="rounded-xl border border-border p-4">
+                <div className="flex items-center gap-2"><Lock className="h-4 w-4 text-primary" /><p className="text-[13px] font-medium">.htaccess rewrite rules</p></div>
+                <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                  nginx is the public edge; this file is read by the isolated OpenLiteSpeed process for this website. Only safe Apache directives are accepted: RewriteEngine, RewriteBase, RewriteCond, RewriteRule, Options (safe flags), DirectoryIndex, ErrorDocument, AddType, AddEncoding, AddDefaultCharset, DefaultLanguage, LanguagePriority, ForceType, RemoveHandler, RemoveType and Header. PHP handlers, proxy flags and Apache sections are rejected.
+                </p>
+                <Textarea className="mt-3 h-[42vh] resize-y font-mono text-[12px]" value={htaccessText} onChange={(e) => setHtaccessText(e.target.value)} spellCheck={false} placeholder={'RewriteEngine On\nRewriteCond %{REQUEST_FILENAME} !-f\nRewriteRule ^ index.php [L]'} />
+                <div className="mt-3 flex items-center justify-between">
+                  <p className="text-[10px] text-muted">{htaccessExists ? 'Existing file · saving reloads OpenLiteSpeed' : 'The file will be created when you save'} · {htaccessText.length.toLocaleString()} characters</p>
+                  <Button size="sm" loading={htaccessBusy} onClick={() => void saveHtaccess()}>Save .htaccess</Button>
+                </div>
+              </section>
             </div>
           )}
 

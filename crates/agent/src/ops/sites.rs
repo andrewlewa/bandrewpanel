@@ -42,6 +42,7 @@ pub struct SiteMeta {
     pub index_files: Vec<String>,
     #[serde(default)]
     pub php_ini: BTreeMap<String, String>,
+    #[serde(default)]
     pub created_at: String,
 }
 
@@ -52,7 +53,21 @@ fn site_dir(state: &AppState) -> PathBuf {
 fn ols_mode(state: &AppState) -> bool {
     matches!(
         state.config.web_server.to_ascii_lowercase().as_str(),
+        "openlitespeed" | "ols" | "nginx-ols" | "hybrid" | "ols-proxy"
+    )
+}
+
+fn ols_direct(state: &AppState) -> bool {
+    matches!(
+        state.config.web_server.to_ascii_lowercase().as_str(),
         "openlitespeed" | "ols"
+    )
+}
+
+fn ols_proxy(state: &AppState) -> bool {
+    matches!(
+        state.config.web_server.to_ascii_lowercase().as_str(),
+        "nginx-ols" | "hybrid" | "ols-proxy"
     )
 }
 
@@ -289,6 +304,305 @@ fn index_line(meta: &SiteMeta) -> String {
 
 fn extras_include(domain: &str) -> String {
     format!("    include {EXTRA_ROOT}/{domain}/bpanel.conf;")
+}
+
+/// `.htaccess` is executable configuration, so BPanel only accepts the
+/// directives OpenLiteSpeed can safely apply inside a customer's own vhost.
+/// Anything that can change PHP handlers, authentication, environment or
+/// server modules is rejected before it reaches disk.
+pub fn validate_htaccess(content: &str) -> Result<(), String> {
+    if content.len() > 131_072 {
+        return Err("The .htaccess file is too large (maximum 128 KB)".into());
+    }
+    if content.contains('\0') {
+        return Err("The .htaccess file contains a NUL byte".into());
+    }
+    let mut ifmodule_depth = 0usize;
+    for (index, raw) in content.lines().enumerate() {
+        let line = raw.trim().trim_start_matches('\u{feff}').trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let number = index + 1;
+        let lower = line.to_ascii_lowercase();
+        if lower.starts_with("<ifmodule") {
+            let inner = lower
+                .trim_start_matches("<ifmodule")
+                .trim_end_matches('>')
+                .trim();
+            if inner != "mod_rewrite.c" && inner != "mod_rewrite" {
+                return Err(format!(
+                    "Line {number}: only <IfModule mod_rewrite.c> is allowed"
+                ));
+            }
+            ifmodule_depth += 1;
+            continue;
+        }
+        if lower == "</ifmodule>" {
+            if ifmodule_depth == 0 {
+                return Err(format!("Line {number}: unexpected </IfModule>"));
+            }
+            ifmodule_depth -= 1;
+            continue;
+        }
+        if line.starts_with('<') || line.ends_with('>') {
+            return Err(format!(
+                "Line {number}: Apache section directives are not allowed"
+            ));
+        }
+        let directive = line
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let allowed = matches!(
+            directive.as_str(),
+            "rewriteengine"
+                | "rewritebase"
+                | "rewritecond"
+                | "rewriterule"
+                | "options"
+                | "directoryindex"
+                | "errordocument"
+                | "addtype"
+                | "addencoding"
+                | "adddefaultcharset"
+                | "defaultlanguage"
+                | "languagepriority"
+                | "header"
+        );
+        if !allowed {
+            return Err(format!(
+                "Line {number}: directive `{directive}` is not allowed in a managed .htaccess file"
+            ));
+        }
+        if directive == "options" {
+            let options = lower.trim_start_matches("options").trim();
+            if !matches!(
+                options,
+                "-indexes"
+                    | "-multiviews"
+                    | "-indexes -multiviews"
+                    | "-multiviews -indexes"
+                    | "+followsymlinks"
+                    | "-followsymlinks"
+            ) {
+                return Err(format!(
+                    "Line {number}: only safe Options flags are allowed (Indexes, MultiViews, FollowSymLinks)"
+                ));
+            }
+        }
+        if directive == "addtype"
+            && (".php" == lower.split_whitespace().nth(1).unwrap_or("")
+                || lower.contains(".phtml")
+                || lower.contains(".phar")
+                || lower.contains(".cgi"))
+        {
+            return Err(format!(
+                "Line {number}: changing PHP/CGI type mappings is not allowed"
+            ));
+        }
+        if directive == "rewriterule" {
+            let flags = line
+                .split('[')
+                .nth(1)
+                .and_then(|rest| rest.split(']').next())
+                .unwrap_or("");
+            if flags
+                .split(',')
+                .map(|flag| flag.trim().to_ascii_uppercase())
+                .any(|flag| {
+                    matches!(flag.as_str(), "P" | "PROXY" | "E" | "ENV")
+                        || flag.starts_with("E=")
+                        || flag.starts_with("ENV=")
+                        || flag.starts_with("P=")
+                })
+            {
+                return Err(format!(
+                    "Line {number}: proxy and environment flags are not allowed in RewriteRule"
+                ));
+            }
+        }
+    }
+    if ifmodule_depth != 0 {
+        return Err("Unclosed <IfModule> block".into());
+    }
+    Ok(())
+}
+
+pub fn is_htaccess_path(path: &Path) -> bool {
+    path.file_name().and_then(|name| name.to_str()) == Some(".htaccess")
+}
+
+pub fn htaccess_validation_required(state: &AppState) -> bool {
+    ols_mode(state)
+}
+
+pub async fn reload_htaccess(state: &AppState) -> AgentResult<()> {
+    if ols_mode(state) {
+        crate::ops::ols::reload(state).await?;
+    }
+    Ok(())
+}
+
+/// A site's .htaccess changes the inline rewrite fallback, so regenerate the
+/// matching OLS vhost (and the nginx edge when present) before reloading.
+pub async fn refresh_htaccess(state: &AppState, target: &Path) -> AgentResult<()> {
+    if !ols_mode(state) {
+        return Ok(());
+    }
+    let mut dir = match tokio::fs::read_dir(site_dir(state)).await {
+        Ok(dir) => dir,
+        Err(_) => return reload_htaccess(state).await,
+    };
+    while let Ok(Some(entry)) = dir.next_entry().await {
+        if entry.path().extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(raw) = tokio::fs::read(entry.path()).await else {
+            continue;
+        };
+        let Ok(meta) = serde_json::from_slice::<SiteMeta>(&raw) else {
+            continue;
+        };
+        if Path::new(&meta.docroot).join(".htaccess") == target {
+            return write_vhost(state, &meta).await;
+        }
+    }
+    reload_htaccess(state).await
+}
+
+fn build_proxy_vhost(
+    meta: &SiteMeta,
+    with_ssl: bool,
+    redirect_http: bool,
+    modern_http2: bool,
+    backend_http_port: u16,
+    backend_https_port: u16,
+) -> String {
+    let logs = format!("{}/logs", meta.username_home());
+    let access = format!("{logs}/{}.access.log", meta.domain);
+    let error = format!("{logs}/{}.error.log", meta.domain);
+    let body = format!(
+        r#"# Managed by BPanel — nginx edge in front of OpenLiteSpeed for {domain}
+server {{
+    listen 80;
+    listen [::]:80;
+    server_name {names};
+    root {root};
+    server_tokens off;
+    client_max_body_size 256m;
+    access_log {access};
+    error_log {error};
+
+    # The ACME webroot stays on the nginx edge; customer traffic goes to OLS.
+    location ^~ /.well-known/acme-challenge/ {{
+        root {root};
+        default_type text/plain;
+        try_files $uri =404;
+    }}
+
+    location / {{
+{http_action}
+    }}
+
+    # Never expose Apache control files directly; OLS reads them internally.
+    location ~ /\.(?!well-known) {{ deny all; }}
+    location ~* (?:\\.(?:bak|conf|dist|fla|in[ci]|log|psd|sh|sql|sw[op])|~)$ {{ deny all; }}
+    location = /favicon.ico {{ log_not_found off; access_log off; }}
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options SAMEORIGIN always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+}}
+"#,
+        domain = meta.domain,
+        names = server_names(meta),
+        root = meta.docroot,
+        access = access,
+        error = error,
+        http_action = if with_ssl && redirect_http {
+            "        return 301 https://$host$request_uri;".to_string()
+        } else {
+            proxy_location("http", backend_http_port)
+        },
+    );
+    if !with_ssl {
+        return body;
+    }
+    let mut out = body;
+    let listen_443 = if modern_http2 {
+        "listen 443 ssl;\n    listen [::]:443 ssl;"
+    } else {
+        "listen 443 ssl http2;\n    listen [::]:443 ssl http2;"
+    };
+    let http2_line = if modern_http2 { "    http2 on;\n" } else { "" };
+    out.push_str(&format!(
+        r#"
+server {{
+    {listen_443}
+{http2_line}    server_name {names};
+    root {root};
+    server_tokens off;
+    client_max_body_size 256m;
+    access_log {access};
+    error_log {error};
+    ssl_certificate {cert};
+    ssl_certificate_key {key};
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers HIGH:!aNULL:!MD5;
+    ssl_session_cache shared:BPANEL_SSL:10m;
+    ssl_session_timeout 1d;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    location ^~ /.well-known/acme-challenge/ {{
+        root {root};
+        default_type text/plain;
+        try_files $uri =404;
+    }}
+
+    location / {{
+{https_action}
+    }}
+
+    location ~ /\.(?!well-known) {{ deny all; }}
+    location ~* (?:\\.(?:bak|conf|dist|fla|in[ci]|log|psd|sh|sql|sw[op])|~)$ {{ deny all; }}
+    location = /favicon.ico {{ log_not_found off; access_log off; }}
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options SAMEORIGIN always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+}}
+"#,
+        listen_443 = listen_443,
+        http2_line = http2_line,
+        names = server_names(meta),
+        root = meta.docroot,
+        access = access,
+        error = error,
+        cert = ssl_cert(&meta.domain).to_string_lossy(),
+        key = ssl_key(&meta.domain).to_string_lossy(),
+        https_action = proxy_location("https", backend_https_port),
+    ));
+    out
+}
+
+fn proxy_location(scheme: &str, port: u16) -> String {
+    format!(
+        r#"        proxy_pass {scheme}://127.0.0.1:{port};
+        proxy_http_version 1.1;
+        proxy_ssl_server_name on;
+        proxy_ssl_name $host;
+        proxy_ssl_verify off;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto {scheme};
+        proxy_set_header X-Forwarded-Port $server_port;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        proxy_buffering off;"#
+    )
 }
 
 fn build_vhost(meta: &SiteMeta, with_ssl: bool, redirect_http: bool, modern_http2: bool) -> String {
@@ -562,20 +876,7 @@ async fn nginx_modern_http2() -> bool {
     (parts[0], parts[1], parts[2]) >= (1, 25, 1)
 }
 
-async fn write_vhost(state: &AppState, meta: &SiteMeta) -> AgentResult<()> {
-    if ols_mode(state) {
-        let value = serde_json::to_value(meta)
-            .map_err(|_| AgentError::internal("Could not serialize site metadata"))?;
-        return crate::ops::ols::write_site_value(state, value).await;
-    }
-    let _ = state;
-    let with_ssl = meta.ssl && ssl_cert(&meta.domain).exists() && ssl_key(&meta.domain).exists();
-    let conf = build_vhost(
-        meta,
-        with_ssl,
-        meta.force_https && with_ssl,
-        nginx_modern_http2().await,
-    );
+async fn write_nginx_conf(meta: &SiteMeta, conf: String) -> AgentResult<()> {
     let avail = Path::new(AVAILABLE).join(format!("{}.conf", meta.domain));
     let enabled = Path::new(ENABLED).join(format!("{}.conf", meta.domain));
     let previous = tokio::fs::read(&avail).await.ok();
@@ -609,6 +910,149 @@ async fn write_vhost(state: &AppState, meta: &SiteMeta) -> AgentResult<()> {
         ));
     }
     reload_nginx().await
+}
+
+async fn ensure_proxy_map() -> AgentResult<()> {
+    let path = Path::new("/etc/nginx/conf.d/00-bpanel-proxy-map.conf");
+    let content = "# Managed by BPanel — WebSocket upgrade map for OLS proxying.\n\
+map $http_upgrade $connection_upgrade {\n    default upgrade;\n    ''      close;\n}\n";
+    let current = tokio::fs::read_to_string(path).await.unwrap_or_default();
+    if current != content {
+        util::write_atomic(path, content.as_bytes(), 0o644).await?;
+    }
+    Ok(())
+}
+
+async fn write_nginx_proxy(state: &AppState, meta: &SiteMeta) -> AgentResult<()> {
+    ensure_proxy_map().await?;
+    let with_ssl = meta.ssl && ssl_cert(&meta.domain).exists() && ssl_key(&meta.domain).exists();
+    let conf = build_proxy_vhost(
+        meta,
+        with_ssl,
+        meta.force_https && with_ssl,
+        nginx_modern_http2().await,
+        state.config.backend_http_port,
+        state.config.backend_https_port,
+    );
+    write_nginx_conf(meta, conf).await
+}
+
+async fn ensure_nginx_running() -> AgentResult<()> {
+    let mut last_error = String::new();
+    for _ in 0..8 {
+        let active = util::run("systemctl", ["is-active", "--quiet", "nginx"])
+            .await
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if active {
+            let _ = util::run("systemctl", ["enable", "nginx"]).await;
+            return reload_nginx().await;
+        }
+        let out = util::run("systemctl", ["enable", "--now", "nginx"]).await?;
+        if out.status.success() {
+            return Ok(());
+        }
+        last_error = util::truncate(String::from_utf8_lossy(&out.stderr).trim(), 500);
+        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    }
+    Err(AgentError::internal(format!(
+        "nginx could not start: {last_error}"
+    )))
+}
+
+async fn write_vhost(state: &AppState, meta: &SiteMeta) -> AgentResult<()> {
+    if ols_mode(state) {
+        let value = serde_json::to_value(meta)
+            .map_err(|_| AgentError::internal("Could not serialize site metadata"))?;
+        crate::ops::ols::write_site_value(state, value).await?;
+        if ols_proxy(state) {
+            write_nginx_proxy(state, meta).await?;
+            ensure_nginx_running().await?;
+        }
+        return Ok(());
+    }
+    let with_ssl = meta.ssl && ssl_cert(&meta.domain).exists() && ssl_key(&meta.domain).exists();
+    let conf = build_vhost(
+        meta,
+        with_ssl,
+        meta.force_https && with_ssl,
+        nginx_modern_http2().await,
+    );
+    write_nginx_conf(meta, conf).await
+}
+
+/// Rebuild every nginx edge vhost from the site metadata. Used on agent
+/// startup in `nginx-ols` mode so the edge and OLS never drift apart.
+pub async fn sync_proxy_vhosts(state: &AppState) -> AgentResult<()> {
+    if !ols_proxy(state) {
+        return Ok(());
+    }
+    require_nginx()?;
+    ensure_proxy_map().await?;
+    let mut dir = match tokio::fs::read_dir(site_dir(state)).await {
+        Ok(dir) => dir,
+        Err(_) => return Ok(()),
+    };
+    while let Ok(Some(entry)) = dir.next_entry().await {
+        if entry.path().extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(raw) = tokio::fs::read(entry.path()).await else {
+            continue;
+        };
+        let Ok(meta) = serde_json::from_slice::<SiteMeta>(&raw) else {
+            continue;
+        };
+        if meta.domain.is_empty() || suspended_marker(state, &meta.domain).exists() {
+            if !meta.domain.is_empty() {
+                let _ = tokio::fs::remove_file(
+                    Path::new(ENABLED).join(format!("{}.conf", meta.domain)),
+                )
+                .await;
+            }
+            continue;
+        }
+        // An orphaned metadata row must not break every other edge vhost.
+        if !Path::new(&meta.docroot).is_dir() {
+            let _ =
+                tokio::fs::remove_file(Path::new(ENABLED).join(format!("{}.conf", meta.domain)))
+                    .await;
+            let _ =
+                tokio::fs::remove_file(Path::new(AVAILABLE).join(format!("{}.conf", meta.domain)))
+                    .await;
+            continue;
+        }
+        let logs = Path::new(&meta.username_home()).join("logs");
+        if tokio::fs::create_dir_all(&logs).await.is_err() {
+            continue;
+        }
+        let with_ssl =
+            meta.ssl && ssl_cert(&meta.domain).exists() && ssl_key(&meta.domain).exists();
+        let conf = build_proxy_vhost(
+            &meta,
+            with_ssl,
+            meta.force_https && with_ssl,
+            nginx_modern_http2().await,
+            state.config.backend_http_port,
+            state.config.backend_https_port,
+        );
+        write_nginx_conf(&meta, conf).await?;
+    }
+    let test = util::run("nginx", ["-t"]).await?;
+    if !test.status.success() {
+        return Err(AgentError::internal(format!(
+            "nginx rejected the OpenLiteSpeed edge configuration: {}",
+            util::truncate(
+                &format!(
+                    "{}{}",
+                    String::from_utf8_lossy(&test.stdout),
+                    String::from_utf8_lossy(&test.stderr)
+                ),
+                1200
+            )
+        )));
+    }
+    ensure_nginx_running().await
 }
 
 async fn reload_nginx() -> AgentResult<()> {
@@ -775,7 +1219,22 @@ pub async fn delete(state: &AppState, params: Value) -> AgentResult<Value> {
     if ols_mode(state) {
         let _ = tokio::fs::remove_file(meta_path(state, &domain)).await;
         let _ = tokio::fs::remove_file(suspended_marker(state, &domain)).await;
-        return crate::ops::ols::delete(state, &domain).await;
+        let result = crate::ops::ols::delete(state, &domain).await;
+        if ols_proxy(state) {
+            let _ = tokio::fs::remove_file(Path::new(ENABLED).join(format!("{domain}.conf"))).await;
+            let _ =
+                tokio::fs::remove_file(Path::new(AVAILABLE).join(format!("{domain}.conf"))).await;
+            let _ = tokio::fs::remove_file(
+                Path::new("/etc/nginx/conf.d").join(format!("bpanel-suspended-{domain}.conf")),
+            )
+            .await;
+            if let Ok(test) = util::run("nginx", ["-t"]).await {
+                if test.status.success() {
+                    reload_nginx().await?;
+                }
+            }
+        }
+        return result;
     }
     let _ = tokio::fs::remove_file(Path::new(ENABLED).join(format!("{domain}.conf"))).await;
     let _ = tokio::fs::remove_file(Path::new(AVAILABLE).join(format!("{domain}.conf"))).await;
@@ -794,7 +1253,11 @@ pub async fn suspend(state: &AppState, params: Value) -> AgentResult<Value> {
     util::require_root()?;
     let domain = util::validate_domain(&util::str_param(&params, "domain")?)?;
     if ols_mode(state) {
-        return crate::ops::ols::suspend(state, &domain).await;
+        let result = crate::ops::ols::suspend(state, &domain).await?;
+        if !ols_proxy(state) {
+            return Ok(result);
+        }
+        // The nginx edge must also stop routing the suspended host.
     }
     require_nginx()?;
     let enabled = Path::new(ENABLED).join(format!("{domain}.conf"));
@@ -809,9 +1272,18 @@ pub async fn suspend(state: &AppState, params: Value) -> AgentResult<Value> {
         .await
         .map_err(util::friendly_io)?;
     let block = Path::new("/etc/nginx/conf.d").join(format!("bpanel-suspended-{domain}.conf"));
-    let conf = format!(
+    let cert = ssl_cert(&domain);
+    let key = ssl_key(&domain);
+    let mut conf = format!(
         "server {{\n  listen 80;\n  listen [::]:80;\n  server_name {domain} www.{domain};\n  return 403;\n}}\n"
     );
+    if cert.exists() && key.exists() {
+        conf.push_str(&format!(
+            "server {{\n  listen 443 ssl;\n  listen [::]:443 ssl;\n  server_name {domain} www.{domain};\n  ssl_certificate {};\n  ssl_certificate_key {};\n  ssl_protocols TLSv1.2 TLSv1.3;\n  return 403;\n}}\n",
+            cert.display(),
+            key.display()
+        ));
+    }
     let _ = tokio::fs::create_dir_all("/etc/nginx/conf.d").await;
     util::write_atomic(&block, conf.as_bytes(), 0o644).await?;
     let test = util::run("nginx", ["-t"]).await?;
@@ -829,7 +1301,11 @@ pub async fn unsuspend(state: &AppState, params: Value) -> AgentResult<Value> {
     util::require_root()?;
     let domain = util::validate_domain(&util::str_param(&params, "domain")?)?;
     if ols_mode(state) {
-        return crate::ops::ols::unsuspend(state, &domain).await;
+        let result = crate::ops::ols::unsuspend(state, &domain).await?;
+        if !ols_proxy(state) {
+            return Ok(result);
+        }
+        // Restore the nginx edge vhost after OLS has re-enabled the site.
     }
     let block = Path::new("/etc/nginx/conf.d").join(format!("bpanel-suspended-{domain}.conf"));
     let _ = tokio::fs::remove_file(&block).await;
@@ -1025,7 +1501,17 @@ fn safe_header_value(input: &str) -> Option<String> {
 pub async fn extras_sync(state: &AppState, params: Value) -> AgentResult<Value> {
     util::require_root()?;
     if ols_mode(state) {
-        return crate::ops::ols::extras_sync(state, params).await;
+        let domain = util::validate_domain(&util::str_param(&params, "domain")?)?;
+        let result = crate::ops::ols::extras_sync(state, params).await?;
+        if ols_proxy(state) {
+            if let Ok(raw) = tokio::fs::read(meta_path(state, &domain)).await {
+                if let Ok(meta) = serde_json::from_slice::<SiteMeta>(&raw) {
+                    write_nginx_proxy(state, &meta).await?;
+                    ensure_nginx_running().await?;
+                }
+            }
+        }
+        return Ok(result);
     }
     require_nginx()?;
     let domain = util::validate_domain(&util::str_param(&params, "domain")?)?;
@@ -1541,4 +2027,47 @@ pub async fn ssl_issue(state: &AppState, params: Value) -> AgentResult<Value> {
     )
     .await?;
     Ok(json!({ "issued": true, "domain": domain, "source": "letsencrypt" }))
+}
+
+#[cfg(test)]
+mod htaccess_tests {
+    use super::validate_htaccess;
+
+    #[test]
+    fn allows_safe_rewrite_rules() {
+        assert!(validate_htaccess(
+            "RewriteEngine On\nRewriteCond %{REQUEST_FILENAME} !-f\nRewriteRule ^ index.php [L]\n"
+        )
+        .is_ok());
+        assert!(
+            validate_htaccess("<IfModule mod_rewrite.c>\nRewriteEngine On\n</IfModule>\n").is_ok()
+        );
+        assert!(validate_htaccess("Options -Indexes\nHeader set X-Test ok\n").is_ok());
+    }
+
+    #[test]
+    fn rejects_php_and_server_directives() {
+        for content in [
+            "php_value auto_prepend_file /etc/passwd\n",
+            "AddHandler application/x-httpd-php .php\n",
+            "SetHandler application/x-httpd-php\n",
+            "LoadModule rewrite_module modules/mod_rewrite.so\n",
+            "AuthType Basic\n",
+            "<Directory /etc>\n</Directory>\n",
+        ] {
+            assert!(
+                validate_htaccess(content).is_err(),
+                "expected rejection: {content}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_proxy_rewrite_flags() {
+        assert!(
+            validate_htaccess("RewriteEngine On\nRewriteRule ^x$ http://127.0.0.1:7000 [P]\n")
+                .is_err()
+        );
+        assert!(validate_htaccess("RewriteEngine On\nRewriteRule ^x$ /y [E=SECRET:1]\n").is_err());
+    }
 }

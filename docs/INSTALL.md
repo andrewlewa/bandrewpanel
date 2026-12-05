@@ -65,9 +65,10 @@ The first administrator password is written to `/root/.bpanel-credentials`
 (mode `0600`) and is marked for change on first login. Nothing sensitive is
 printed in the installer log.
 
-The installer provisions nginx as the default web server for a new node. Nodes can be
-switched to the OpenLiteSpeed backend after installation; see
-[OPENLITESPEED.md](OPENLITESPEED.md) for the supported layout, cutover and certificate steps.
+The installer provisions nginx as the default web server for a new node. Nodes can use the
+recommended nginx-edge + OpenLiteSpeed backend after installation; see
+[OPENLITESPEED.md](OPENLITESPEED.md) for the supported layout, cutover, `.htaccess` validation
+and certificate steps.
 
 ### Local HTTP test only
 
