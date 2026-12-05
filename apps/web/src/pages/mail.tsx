@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -18,7 +18,7 @@ import {
   TriangleAlert,
   Users,
 } from 'lucide-react';
-import { api, apiErrorMessage } from '../lib/api';
+import { api, apiErrorDetails, apiErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatBytes, formatDate, relativeTime } from '../lib/utils';
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, CodeSurface, ConfirmDialog, Field, Input, Menu, MenuItem, Modal, PageHeader, PageTabs, Select, Textarea } from '../components/ui';
@@ -340,31 +340,48 @@ function AddMailboxModal({ open, onOpenChange, domains, accountId }: { open: boo
   const [form, setForm] = useState({ mail_domain_id: domains[0]?.id ?? '', local_part: '', password: '', quota_mb: 1024 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [details, setDetails] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    setForm((current) => domains.some((domain) => domain.id === current.mail_domain_id)
+      ? current
+      : { ...current, mail_domain_id: domains[0]?.id ?? '' });
+  }, [open, domains]);
+
   const submit = async () => {
     setBusy(true);
     setError(null);
+    setDetails([]);
     try {
-      const res = await api<{ sync: { synced: boolean; error?: string } }>('/mail/accounts', { json: { ...form, email: undefined } });
+      const res = await api<{ sync: { synced: boolean; error?: string } }>('/mail/accounts', { json: { ...form } });
       toast.success('Mailbox created', { description: res.sync.synced ? 'Postfix and Dovecot updated.' : res.sync.error });
       onOpenChange(false);
       setForm({ mail_domain_id: domains[0]?.id ?? '', local_part: '', password: '', quota_mb: 1024 });
       await queryClient.invalidateQueries({ queryKey: ['mail', accountId] });
     } catch (err) {
       setError(apiErrorMessage(err));
+      setDetails(apiErrorDetails(err));
     } finally {
       setBusy(false);
     }
   };
   return (
-    <Modal open={open} onOpenChange={onOpenChange} title="New mailbox" description="Creates a virtual mailbox and updates Postfix/Dovecot." footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button loading={busy} onClick={() => void submit()} disabled={!form.local_part || form.password.length < 8}>Create mailbox</Button></>}>
-      {error && <div className="mb-3 rounded-lg border border-danger/25 bg-danger-soft px-3 py-2 text-[12px] text-danger">{error}</div>}
+    <Modal open={open} onOpenChange={onOpenChange} title="New mailbox" description="Creates a virtual mailbox and updates Postfix/Dovecot." footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button loading={busy} onClick={() => void submit()} disabled={!form.mail_domain_id || !form.local_part || form.password.length < 8}>Create mailbox</Button></>}>
+      {error && (
+        <div className="mb-3 rounded-lg border border-danger/25 bg-danger-soft px-3 py-2 text-[12px] text-danger">
+          <p>{error}</p>
+          {details.length > 0 && <ul className="mt-1 list-disc pl-5">{details.map((detail) => <li key={detail}>{detail}</li>)}</ul>}
+        </div>
+      )}
       <div className="space-y-4">
         <div className="grid grid-cols-[1fr_auto] items-end gap-2">
           <Field label="Mailbox">
             <div className="flex items-center gap-1.5">
-              <Input value={form.local_part} onChange={(e) => setForm({ ...form, local_part: e.target.value.toLowerCase().replace(/[^a-z0-9._+-]/g, '') })} placeholder="info" />
+              <Input value={form.local_part} onChange={(e) => setForm({ ...form, local_part: e.target.value.toLowerCase().replace(/[^a-z0-9._+-]/g, '').replace(/^[^a-z0-9]+/, '') })} placeholder="info" maxLength={64} />
               <span className="text-sm text-muted">@</span>
-              <Select value={form.mail_domain_id} onChange={(e) => setForm({ ...form, mail_domain_id: e.target.value })} className="min-w-[160px]">
+              <Select value={form.mail_domain_id} onChange={(e) => setForm({ ...form, mail_domain_id: e.target.value })} className="min-w-[160px]" disabled={!domains.length}>
+                {!domains.length && <option value="">No mail domain</option>}
                 {domains.map((d) => <option key={d.id} value={d.id}>{d.domain}</option>)}
               </Select>
             </div>
@@ -406,6 +423,14 @@ function AddAliasModal({ open, onOpenChange, domains, accountId }: { open: boole
   const queryClient = useQueryClient();
   const [form, setForm] = useState({ mail_domain_id: domains[0]?.id ?? '', source: '', destination: '' });
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setForm((current) => domains.some((domain) => domain.id === current.mail_domain_id)
+      ? current
+      : { ...current, mail_domain_id: domains[0]?.id ?? '' });
+  }, [open, domains]);
+
   const submit = async () => {
     setBusy(true);
     try {
@@ -460,6 +485,14 @@ function AutoresponderModal({ open, onOpenChange, mailboxes, accountId }: { open
   const queryClient = useQueryClient();
   const [form, setForm] = useState({ mail_account_id: mailboxes[0]?.id ?? '', subject: 'Away from the office', body: 'Thanks for your message. I will reply as soon as I can.' });
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setForm((current) => mailboxes.some((mailbox) => mailbox.id === current.mail_account_id)
+      ? current
+      : { ...current, mail_account_id: mailboxes[0]?.id ?? '' });
+  }, [open, mailboxes]);
+
   const submit = async () => {
     setBusy(true);
     try {
@@ -515,6 +548,14 @@ function FilterModal({ open, onOpenChange, mailboxes, accountId }: { open: boole
   const [form, setForm] = useState({ mail_account_id: mailboxes[0]?.id ?? '', name: '', field: 'subject', op: 'contains', value: '', action: 'move', action_value: 'Junk' });
   const [busy, setBusy] = useState(false);
   const needsValue = ['move', 'copy', 'redirect'].includes(form.action);
+
+  useEffect(() => {
+    if (!open) return;
+    setForm((current) => mailboxes.some((mailbox) => mailbox.id === current.mail_account_id)
+      ? current
+      : { ...current, mail_account_id: mailboxes[0]?.id ?? '' });
+  }, [open, mailboxes]);
+
   const submit = async () => {
     setBusy(true);
     try {
@@ -557,6 +598,14 @@ function MailingListModal({ open, onOpenChange, domains, accountId }: { open: bo
   const queryClient = useQueryClient();
   const [form, setForm] = useState({ mail_domain_id: domains[0]?.id ?? '', name: '', local: 'announce', members: '' });
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setForm((current) => domains.some((domain) => domain.id === current.mail_domain_id)
+      ? current
+      : { ...current, mail_domain_id: domains[0]?.id ?? '' });
+  }, [open, domains]);
+
   const submit = async () => {
     setBusy(true);
     try {
