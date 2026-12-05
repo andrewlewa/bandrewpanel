@@ -3,12 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Eye, EyeOff, Fingerprint, KeyRound, Loader2, LockKeyhole, ServerCog, ShieldCheck } from 'lucide-react';
 import { useAuth, TwoFactorRequired } from '../lib/auth';
 import { apiErrorDetails, apiErrorMessage } from '../lib/api';
-import { BrandMark } from '../components/brand';
+import { usePublicBranding } from '../lib/use-branding';
+import { BrandLogo, BrandMark } from '../components/brand';
 import { Button, Field, Input, Switch } from '../components/ui';
 import { cn } from '../lib/utils';
 
 export function LoginPage() {
   const { session, login, verifyTwoFactor, loading } = useAuth();
+  const branding = usePublicBranding();
+  const panelName = branding.data?.panel_name || 'BPanel';
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -26,8 +29,8 @@ export function LoginPage() {
   }, [session, navigate]);
 
   useEffect(() => {
-    document.title = 'BPanel';
-  }, []);
+    document.title = panelName;
+  }, [panelName]);
 
   if (loading) {
     return (
@@ -79,11 +82,17 @@ export function LoginPage() {
       <div className="relative hidden overflow-hidden border-r border-border bg-[var(--sidebar)] text-foreground lg:flex lg:flex-col">
         <div className="relative z-10 flex h-full flex-col p-10 xl:p-14">
           <div className="flex items-center gap-2.5">
-            <BrandMark size={36} />
-            <div>
-              <p className="text-[17px] font-semibold tracking-[-0.03em]">BPanel</p>
-              <p className="text-[10px] uppercase tracking-[0.16em] text-muted">Hosting control plane</p>
-            </div>
+            {branding.data?.logo_url ? (
+              <BrandLogo src={branding.data.logo_url} name={panelName} size={36} />
+            ) : (
+              <>
+                <BrandMark size={36} name={panelName} />
+                <div>
+                  <p className="text-[17px] font-semibold tracking-[-0.03em]">{panelName}</p>
+                  <p className="text-[10px] uppercase tracking-[0.16em] text-muted">Hosting control plane</p>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="mt-auto max-w-xl">
@@ -120,7 +129,7 @@ export function LoginPage() {
           </div>
 
           <div className="mt-auto flex items-center justify-between pt-10 text-[10px] text-muted-soft">
-            <span>© {new Date().getFullYear()} BPanel</span>
+            <span>© {new Date().getFullYear()} {panelName}</span>
             <span>Rust agents · Node.js control plane</span>
           </div>
         </div>
@@ -129,11 +138,17 @@ export function LoginPage() {
       <div className="flex min-h-screen flex-col bg-background">
         <div className="flex items-center justify-between p-6 lg:p-8">
           <div className="flex items-center gap-2 lg:hidden">
-            <BrandMark size={30} />
-            <span className="text-[15px] font-semibold tracking-[-0.02em]">BPanel</span>
+            {branding.data?.logo_url ? (
+              <BrandLogo src={branding.data.logo_url} name={panelName} size={30} />
+            ) : (
+              <>
+                <BrandMark size={30} name={panelName} />
+                <span className="text-[15px] font-semibold tracking-[-0.02em]">{panelName}</span>
+              </>
+            )}
           </div>
           <div className="ml-auto text-[11px] text-muted">
-            Need help? <a className="font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground" href="mailto:support@bpanel.local">Contact support</a>
+            Need help? <a className="font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground" href={branding.data?.support_url || 'mailto:support@bpanel.local'}>Contact support</a>
           </div>
         </div>
 
@@ -145,7 +160,7 @@ export function LoginPage() {
               </div>
               <h2 className="text-[28px] font-semibold tracking-[-0.035em]">{challenge ? 'Two-factor verification' : 'Welcome back'}</h2>
               <p className="mt-1.5 text-[13px] text-muted">
-                {challenge ? 'Enter the 6-digit code from your authenticator app to continue.' : 'Sign in to your BPanel account to continue.'}
+                {challenge ? 'Enter the 6-digit code from your authenticator app to continue.' : `Sign in to your ${panelName} account to continue.`}
               </p>
             </div>
 
@@ -259,7 +274,7 @@ export function LoginPage() {
         </div>
 
         <footer className="px-6 pb-6 text-center text-[10px] text-muted-soft lg:px-8">
-          BPanel · Multi-node hosting control panel
+          {panelName} · Multi-node hosting control panel
         </footer>
       </div>
     </div>

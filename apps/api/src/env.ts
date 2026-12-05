@@ -8,6 +8,7 @@ for (const path of candidates) if (existsSync(path)) config({ path, override: fa
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  DATA_DIR: z.string().default(process.env.NODE_ENV === 'production' ? '/var/lib/bpanel' : resolve(process.cwd(), '.data')),
   PORT: z.coerce.number().int().min(1).max(65535).default(7000),
   HOST: z.string().default('127.0.0.1'),
   PUBLIC_URL: z.string().url().default('http://localhost:7000'),

@@ -5,6 +5,7 @@ import { clientIp, requireRole } from '../lib/acl.js';
 import { allSettings, setSetting, invalidateBranding, getSetting } from '../lib/settings.js';
 import { writeAudit } from '../lib/audit.js';
 import { badRequest } from '../lib/errors.js';
+import { MAX_LOGO_BYTES, removeLogo, saveLogo } from '../lib/branding.js';
 import { env } from '../env.js';
 
 const ALLOWED_PREFIXES = ['branding.', 'security.', 'updates.', 'mail.', 'backup.', 'dns.', 'ssl.', 'server.'];
@@ -20,6 +21,40 @@ export async function settingsRoutes(app: FastifyInstance): Promise<void> {
     requireRole(req, 'admin');
     const settings = await allSettings();
     return reply.send({ ok: true, data: { settings } });
+  });
+
+  app.post('/api/v1/settings/branding/logo', async (req, reply) => {
+    const actor = requireRole(req, 'admin');
+    const file = await req.file({ limits: { fileSize: MAX_LOGO_BYTES, files: 1 } });
+    if (!file) throw badRequest('Choose a logo image');
+    let buffer: Buffer;
+    try {
+      buffer = await file.toBuffer();
+    } catch (err) {
+      if ((err as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') {
+        throw badRequest(`The logo must be ${Math.round(MAX_LOGO_BYTES / 1024 / 1024)} MB or smaller`);
+      }
+      throw err;
+    }
+    let saved;
+    try {
+      saved = await saveLogo(buffer);
+    } catch (err) {
+      throw badRequest(err instanceof Error ? err.message : 'The logo could not be saved');
+    }
+    await setSetting('branding.logo_url', saved.url, actor.userId);
+    invalidateBranding();
+    await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'settings.branding.logo', targetType: 'settings', metadata: { size: saved.size, mime: saved.mime } });
+    return reply.send({ ok: true, data: { logo_url: saved.url } });
+  });
+
+  app.delete('/api/v1/settings/branding/logo', async (req, reply) => {
+    const actor = requireRole(req, 'admin');
+    await removeLogo();
+    await setSetting('branding.logo_url', null, actor.userId);
+    invalidateBranding();
+    await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'settings.branding.logo.remove', targetType: 'settings' });
+    return reply.send({ ok: true, data: { logo_url: null } });
   });
 
   app.patch<{ Body: Record<string, unknown> }>('/api/v1/settings', async (req, reply) => {

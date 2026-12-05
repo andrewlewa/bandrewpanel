@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { query } from '../db.js';
 import { getBranding } from '../lib/settings.js';
+import { readLogo } from '../lib/branding.js';
 import { env } from '../env.js';
 import { getRedis } from '../lib/redis.js';
 
@@ -29,6 +30,17 @@ export async function publicRoutes(app: FastifyInstance): Promise<void> {
       ok: healthy,
       data: { status: healthy ? 'healthy' : 'degraded', database: db, redis: requiresRedis ? redis : 'not-configured', version: '1.0.0', node: env.NODE_ENV },
     });
+  });
+
+  app.get('/api/v1/public/branding/logo', async (_req, reply) => {
+    const logo = await readLogo();
+    if (!logo) {
+      return reply.code(404).send({ ok: false, error: { code: 'not_found', message: 'No custom logo is configured' } });
+    }
+    return reply
+      .header('cache-control', 'public, max-age=86400, immutable')
+      .type(logo.mime)
+      .send(logo.data);
   });
 
   app.get('/api/v1/public/branding', async (_req, reply) => {

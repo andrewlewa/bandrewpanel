@@ -20,7 +20,7 @@ import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 import { cn, initials, relativeTime, statusTone } from '../lib/utils';
 import { navigationFor, pageArchetypes, pageTitles } from './nav';
-import { BrandMark, BrandWordmark } from './brand';
+import { BrandLogo } from './brand';
 import { Badge, Button, Dot, Modal, Tooltip } from './ui';
 
 interface Notification {
@@ -54,8 +54,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center gap-2.5 border-b border-border px-5">
-        <BrandMark size={32} />
-        <BrandWordmark />
+        <BrandLogo src={session?.branding.logo_url} name={session?.branding.panel_name} size={32} />
       </div>
       <nav className="flex-1 overflow-y-auto px-3 py-4">
         {groups.map((group) => (
@@ -265,7 +264,7 @@ export function Shell() {
             <Menu className="h-5 w-5" />
           </Button>
           <div className="hidden items-center gap-1.5 text-[13px] text-muted sm:flex">
-            <span>BPanel</span>
+            <span>{session?.branding.panel_name ?? 'BPanel'}</span>
             <ChevronRight className="h-3 w-3 opacity-50" />
             <span className="font-medium text-foreground">{pageTitle}</span>
           </div>

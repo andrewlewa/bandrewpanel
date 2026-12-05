@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Check, Globe2, Paintbrush, Server, ShieldCheck, Sparkles } from 'lucide-react';
+import { Check, Globe2, ImagePlus, Paintbrush, Server, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 import { api, apiErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { BrandMark } from '../components/brand';
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Field, Input, PageHeader, PageTabs, Select, Skeleton } from '../components/ui';
 
 type Settings = Record<string, unknown>;
@@ -14,6 +15,8 @@ export function SettingsPage() {
   const [tab, setTab] = useState<'branding' | 'security' | 'server' | 'updates'>('branding');
   const [form, setForm] = useState<Settings>({});
   const [busy, setBusy] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const logoInput = useRef<HTMLInputElement>(null);
 
   const data = useQuery({ queryKey: ['settings'], queryFn: () => api<{ settings: Settings }>('/settings'), enabled: session?.user.role === 'admin' });
   const server = useQuery({ queryKey: ['settings-server'], queryFn: () => api<Record<string, unknown>>('/settings/server'), enabled: session?.user.role === 'admin' });
@@ -39,10 +42,50 @@ export function SettingsPage() {
       toast.success('Settings saved');
       await queryClient.invalidateQueries({ queryKey: ['settings'] });
       await queryClient.invalidateQueries({ queryKey: ['session'] });
+      await queryClient.invalidateQueries({ queryKey: ['public-branding'] });
     } catch (err) {
       toast.error(apiErrorMessage(err));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const uploadLogo = async (file: File) => {
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('The logo must be 2 MB or smaller');
+      return;
+    }
+    setUploadingLogo(true);
+    try {
+      const body = new FormData();
+      body.append('file', file);
+      const result = await api<{ logo_url: string }>('/settings/branding/logo', { method: 'POST', body });
+      set('branding.logo_url', result.logo_url);
+      toast.success('Logo updated');
+      await queryClient.invalidateQueries({ queryKey: ['settings'] });
+      await queryClient.invalidateQueries({ queryKey: ['session'] });
+      await queryClient.invalidateQueries({ queryKey: ['public-branding'] });
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      setUploadingLogo(false);
+      if (logoInput.current) logoInput.current.value = '';
+    }
+  };
+
+  const removeLogo = async () => {
+    setUploadingLogo(true);
+    try {
+      await api('/settings/branding/logo', { method: 'DELETE' });
+      set('branding.logo_url', '');
+      toast.success('Logo removed');
+      await queryClient.invalidateQueries({ queryKey: ['settings'] });
+      await queryClient.invalidateQueries({ queryKey: ['session'] });
+      await queryClient.invalidateQueries({ queryKey: ['public-branding'] });
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      setUploadingLogo(false);
     }
   };
 
@@ -72,6 +115,33 @@ export function SettingsPage() {
             <CardHeader action={<Paintbrush className="h-4 w-4 text-muted" />}><CardTitle subtitle="Shown across the admin and client panels">White-label</CardTitle></CardHeader>
             <CardBody className="space-y-4">
               <Field label="Panel name"><Input value={val('branding.panel_name')} onChange={(e) => set('branding.panel_name', e.target.value)} /></Field>
+              <Field label="Logo" hint="PNG, JPEG, WebP or GIF; up to 2 MB. A square mark or a wordmark with a transparent background works best.">
+                <div className="flex flex-wrap items-center gap-4">
+                  <div className="grid h-16 w-16 place-items-center overflow-hidden rounded-xl border border-border bg-surface-2">
+                    <BrandMark src={val('branding.logo_url') || null} name={val('branding.panel_name') || 'BPanel'} size={48} />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={logoInput}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) void uploadLogo(file);
+                      }}
+                    />
+                    <Button type="button" variant="secondary" size="sm" loading={uploadingLogo} onClick={() => logoInput.current?.click()} icon={<ImagePlus className="h-3.5 w-3.5" />}>
+                      Upload image
+                    </Button>
+                    {Boolean(val('branding.logo_url')) && (
+                      <Button type="button" variant="ghost" size="sm" disabled={uploadingLogo} onClick={() => void removeLogo()} icon={<Trash2 className="h-3.5 w-3.5" />}>
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </Field>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Accent colour" hint="Used for primary actions and highlights."><div className="flex gap-2"><input type="color" value={val('branding.accent') || '#F97316'} onChange={(e) => set('branding.accent', e.target.value)} className="h-10 w-12 rounded-lg border border-border bg-surface" /><Input value={val('branding.accent')} onChange={(e) => set('branding.accent', e.target.value)} className="font-mono" /></div></Field>
                 <Field label="Support URL"><Input value={val('branding.support_url')} onChange={(e) => set('branding.support_url', e.target.value)} placeholder="https://support.example.com" /></Field>
@@ -84,7 +154,9 @@ export function SettingsPage() {
             <CardHeader><CardTitle subtitle="Preview">Live theme</CardTitle></CardHeader>
             <CardBody className="space-y-3">
               <div className="rounded-xl border border-border p-4">
-                <div className="mb-2 grid h-8 w-8 place-items-center rounded-lg text-[14px] font-semibold text-[#111]" style={{ background: val('branding.accent') || '#F97316' }}>B</div>
+                <div className="mb-2">
+                  <BrandMark src={val('branding.logo_url') || null} name={val('branding.panel_name') || 'BPanel'} size={36} />
+                </div>
                 <p className="text-sm font-semibold">{val('branding.panel_name') || 'BPanel'}</p>
                 <p className="text-[11px] text-muted">{val('branding.footer_text') || 'Hosting control panel'}</p>
               </div>
