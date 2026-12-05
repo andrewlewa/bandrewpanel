@@ -110,8 +110,14 @@ async fn serve(config_path: Option<PathBuf>) -> Result<()> {
     if !nix::unistd::Uid::effective().is_root() {
         tracing::warn!("agent is not running as root; privileged operations will fail");
     }
-    if let Err(err) = ops::sites::ensure_default_https().await {
-        tracing::warn!("could not install the default HTTPS vhost: {err}");
+    let use_ols = matches!(
+        config.web_server.to_ascii_lowercase().as_str(),
+        "openlitespeed" | "ols"
+    );
+    if !use_ols {
+        if let Err(err) = ops::sites::ensure_default_https().await {
+            tracing::warn!("could not install the default HTTPS vhost: {err}");
+        }
     }
     let addr: SocketAddr = config.bind.parse().context("invalid bind address")?;
     let state = Arc::new(AppState {
@@ -119,6 +125,11 @@ async fn serve(config_path: Option<PathBuf>) -> Result<()> {
         nonces: Mutex::new(HashMap::new()),
         started: std::time::Instant::now(),
     });
+    if use_ols {
+        if let Err(err) = ops::ols::ensure_default(&state).await {
+            tracing::warn!("could not initialize OpenLiteSpeed sites: {err}");
+        }
+    }
 
     let app = Router::new()
         .route("/v1/op", post(op_handler))

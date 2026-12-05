@@ -33,6 +33,21 @@ type DomainContext = {
 };
 
 const errorPageSchema = z.string().max(131_072);
+const PHP_EXTENSION_PACKAGES = [
+  'apcu', 'bcmath', 'gd', 'gmp', 'igbinary', 'imagick', 'intl', 'ldap',
+  'memcached', 'mongodb', 'msgpack', 'redis', 'soap', 'sodium', 'ssh2', 'xsl', 'zip',
+] as const;
+const PHP_INI_KEYS = [
+  'memory_limit', 'upload_max_filesize', 'post_max_size', 'max_execution_time',
+  'max_input_time', 'max_input_vars', 'max_file_uploads', 'max_input_nesting_level',
+  'error_reporting', 'default_charset', 'date.timezone', 'session.gc_maxlifetime',
+  'session.cookie_httponly', 'session.use_strict_mode', 'opcache.enable',
+  'opcache.memory_consumption', 'opcache.interned_strings_buffer',
+  'opcache.max_accelerated_files', 'opcache.validate_timestamps', 'opcache.revalidate_freq',
+  'short_open_tag', 'allow_url_fopen', 'expose_php', 'zlib.output_compression',
+  'realpath_cache_size', 'realpath_cache_ttl',
+] as const;
+const safePhpValue = z.string().max(120).refine((value) => value.length > 0 && /^[A-Za-z0-9 ._+:/&|~*-]+$/.test(value), 'Invalid PHP value');
 const siteSettingsSchema = z.object({
   error_pages: z.record(z.string().regex(/^(400|401|403|404|405|410|429|500|502|503|504)$/), errorPageSchema).optional(),
   mime_types: z.array(z.object({ ext: z.string().trim().min(1).max(20), mime: z.string().trim().min(3).max(120) })).max(100).optional(),
@@ -43,7 +58,7 @@ const siteSettingsSchema = z.object({
   }).optional(),
   leech: z.object({ enabled: z.boolean(), max_connections: z.number().int().min(1).max(1000).default(20) }).optional(),
   index_files: z.array(z.string().trim().min(1).max(64)).max(20).optional(),
-  php_ini: z.record(z.string().max(64), z.string().max(120)).optional(),
+  php_ini: z.record(z.string().max(64), safePhpValue).refine((values) => Object.keys(values).every((key) => (PHP_INI_KEYS as readonly string[]).includes(key)), 'Unsupported PHP directive').optional(),
   force_https: z.boolean().optional(),
   access: z.object({
     mode: z.enum(['allow', 'deny']),
@@ -287,6 +302,23 @@ export async function domainRoutes(app: FastifyInstance): Promise<void> {
     }
     await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'domain.settings', targetType: 'domain', targetId: domain.id, accountId: domain.account_id, nodeId: domain.node_id, metadata: { keys: Object.keys(body) } });
     return reply.send({ ok: true, data: { settings: next } });
+  });
+
+  app.post<{ Params: { id: string }; Body: { extension: string } }>('/api/v1/domains/:id/php/extensions/install', async (req, reply) => {
+    const actor = requireRole(req, 'admin');
+    const domain = await domainContext(req, req.params.id);
+    if (!domain.php_version) throw badRequest('This website does not use PHP');
+    const body = z.object({ extension: z.enum(PHP_EXTENSION_PACKAGES) }).parse(req.body ?? {});
+    const packageName = `lsphp${domain.php_version.replace('.', '')}-${body.extension}`;
+    const node = await getAgentNode(domain.node_id);
+    await agentCall(node, 'system.packages.install', { packages: [packageName] }, { timeoutMs: 600_000 });
+    try {
+      await agentCall(node, 'system.services.action', { service: 'lshttpd', action: 'restart' }, { timeoutMs: 90_000 });
+    } catch {
+      await agentCall(node, 'system.services.action', { service: `php${domain.php_version}-fpm`, action: 'restart' }, { timeoutMs: 90_000 });
+    }
+    await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'domain.php_extension_install', targetType: 'domain', targetId: domain.id, accountId: domain.account_id, nodeId: domain.node_id, metadata: { package: packageName } });
+    return reply.send({ ok: true, data: { installed: packageName, extension: body.extension } });
   });
 
   app.post<{ Params: { id: string }; Body: { path: string; target: string; code?: number } }>('/api/v1/domains/:id/redirects', async (req, reply) => {

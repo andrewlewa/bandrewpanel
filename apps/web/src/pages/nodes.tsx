@@ -282,7 +282,7 @@ function AddNodeModal({ open, onOpenChange, onCreated }: { open: boolean; onOpen
 function NodeDetail({ node, onClose, onDelete, onReboot }: { node: NodeRow | null; onClose: () => void; onDelete: (n: NodeRow) => void; onReboot: (n: NodeRow) => void }) {
   const [tab, setTab] = useState<'overview' | 'services' | 'processes' | 'logs'>('overview');
   const queryClient = useQueryClient();
-  const [logSource, setLogSource] = useState('nginx');
+  const [logSource, setLogSource] = useState('openlitespeed');
   const [actionBusy, setActionBusy] = useState<string | null>(null);
 
   const history = useQuery({
@@ -306,7 +306,11 @@ function NodeDetail({ node, onClose, onDelete, onReboot }: { node: NodeRow | nul
 
   const logs = useQuery({
     queryKey: ['node-logs', node?.id, logSource],
-    queryFn: () => api<{ source: string; lines: string }>(`/nodes/${node!.id}/logs`, { query: { unit: logSource, lines: 250 } }),
+    queryFn: () => api<{ source: string; lines: string }>(`/nodes/${node!.id}/logs`, {
+      query: logSource === 'openlitespeed' || logSource === 'openlitespeed-access'
+        ? { file: logSource === 'openlitespeed' ? '/usr/local/lsws/logs/error.log' : '/usr/local/lsws/logs/access.log', lines: 250 }
+        : { unit: logSource, lines: 250 },
+    }),
     enabled: Boolean(node) && tab === 'logs',
   });
 
@@ -437,7 +441,9 @@ function NodeDetail({ node, onClose, onDelete, onReboot }: { node: NodeRow | nul
         <div className="space-y-3">
           <div className="flex gap-2">
             <Select value={logSource} onChange={(e) => setLogSource(e.target.value)} size="sm" className="w-64">
-              <option value="nginx">nginx</option>
+              <option value="openlitespeed">OpenLiteSpeed error</option>
+              <option value="openlitespeed-access">OpenLiteSpeed access</option>
+              <option value="nginx">nginx (legacy)</option>
               {nodePhpVersions.map((v) => <option key={v} value={`php${v}-fpm`}>PHP {v} FPM</option>)}
               <option value="postfix">postfix</option>
               <option value="dovecot">dovecot</option>

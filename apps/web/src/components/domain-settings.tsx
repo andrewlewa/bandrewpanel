@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ExternalLink, Globe2, KeyRound, Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { api, apiErrorMessage } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { Badge, Button, Field, Input, LoadingBlock, Modal, Select, Switch, Textarea } from './ui';
 import { cn } from '../lib/utils';
 
@@ -23,6 +24,35 @@ export type SiteSettings = {
   headers?: Header[];
 };
 
+const PHP_PRIMARY = ['memory_limit', 'upload_max_filesize', 'post_max_size', 'max_execution_time', 'max_input_vars'] as const;
+const PHP_EXTRA = [
+  'max_input_time',
+  'max_file_uploads',
+  'max_input_nesting_level',
+  'error_reporting',
+  'default_charset',
+  'date.timezone',
+  'session.gc_maxlifetime',
+  'session.cookie_httponly',
+  'session.use_strict_mode',
+  'opcache.enable',
+  'opcache.memory_consumption',
+  'opcache.interned_strings_buffer',
+  'opcache.max_accelerated_files',
+  'opcache.validate_timestamps',
+  'opcache.revalidate_freq',
+  'short_open_tag',
+  'allow_url_fopen',
+  'expose_php',
+  'zlib.output_compression',
+  'realpath_cache_size',
+  'realpath_cache_ttl',
+] as const;
+const PHP_EXTENSIONS = [
+  'apcu', 'bcmath', 'gd', 'gmp', 'igbinary', 'imagick', 'intl', 'ldap',
+  'memcached', 'mongodb', 'msgpack', 'redis', 'soap', 'sodium', 'ssh2', 'xsl', 'zip',
+] as const;
+
 type RedirectRow = { id: string; path: string; target: string; status_code: number; created_at: string };
 type PrivacyRow = { id: string; path: string; username: string; created_at: string };
 
@@ -39,9 +69,12 @@ const TABS = [
 
 export function DomainSettingsModal({ domainId, domainName, open, onOpenChange }: { domainId: string | null; domainName: string; open: boolean; onOpenChange: (v: boolean) => void }) {
   const qc = useQueryClient();
+  const { session } = useAuth();
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('web');
   const [settings, setSettings] = useState<SiteSettings>({});
   const [busy, setBusy] = useState(false);
+  const [extensionBusy, setExtensionBusy] = useState(false);
+  const [extension, setExtension] = useState<string>('imagick');
   const [indexText, setIndexText] = useState('index.php, index.html');
   const [hotlinkExt, setHotlinkExt] = useState('jpg, jpeg, png, gif, webp, svg');
   const [mimeText, setMimeText] = useState('');
@@ -74,6 +107,7 @@ export function DomainSettingsModal({ domainId, domainName, open, onOpenChange }
       post_max_size: s.php_ini?.post_max_size ?? '256M',
       max_execution_time: s.php_ini?.max_execution_time ?? '300',
       max_input_vars: s.php_ini?.max_input_vars ?? '5000',
+      ...Object.fromEntries(PHP_EXTRA.map((key) => [key, s.php_ini?.[key] ?? ''])),
     });
     const firstError = Object.keys(s.error_pages ?? {})[0];
     if (firstError) {
@@ -102,10 +136,23 @@ export function DomainSettingsModal({ domainId, domainName, open, onOpenChange }
     await qc.invalidateQueries({ queryKey: ['domain-settings', domainId] });
   };
 
+  const installExtension = async () => {
+    if (!domainId) return;
+    setExtensionBusy(true);
+    try {
+      const result = await api<{ installed: string }>(`/domains/${domainId}/php/extensions/install`, { method: 'POST', json: { extension } });
+      toast.success(`${result.installed} installed on this node`);
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      setExtensionBusy(false);
+    }
+  };
+
   if (!open) return null;
 
   return (
-    <Modal open={open} onOpenChange={onOpenChange} size="xl" title={`Website settings — ${domainName}`} description="Redirects, directory privacy, error pages and PHP behaviour are applied to nginx and PHP-FPM immediately.">
+    <Modal open={open} onOpenChange={onOpenChange} size="xl" title={`Website settings — ${domainName}`} description="Redirects, directory privacy, error pages and PHP behaviour are applied to this website immediately.">
       <div className="grid gap-5 md:grid-cols-[170px_1fr]">
         <nav className="flex gap-1 overflow-x-auto md:flex-col">
           {TABS.map((t) => (
@@ -129,7 +176,7 @@ export function DomainSettingsModal({ domainId, domainName, open, onOpenChange }
 
               <section className="rounded-xl border border-border p-4">
                 <p className="text-[13px] font-medium">Custom error page</p>
-                <p className="mt-0.5 text-[11px] text-muted">Served by nginx for the selected status code. HTML is allowed.</p>
+                <p className="mt-0.5 text-[11px] text-muted">Served by the web server for the selected status code. HTML is allowed.</p>
                 <div className="mt-3 grid gap-2 sm:grid-cols-[100px_1fr]">
                   <Select value={errorCode} onChange={(e) => { const c = e.target.value; setErrorCode(c); setErrorHtml(settings.error_pages?.[c] ?? ''); }}>
                     {['404', '403', '500', '503', '429'].map((c) => <option key={c} value={c}>{c}</option>)}
@@ -212,7 +259,7 @@ export function DomainSettingsModal({ domainId, domainName, open, onOpenChange }
               </section>
 
               <p className="rounded-xl border border-border bg-surface-2/40 p-3 text-[11px] leading-relaxed text-muted">
-                BPanel serves sites with nginx, so Apache <code className="text-[10px]">.htaccess</code> files are not executed. These rules are the safe per-site equivalent; they are validated by the node agent and cannot affect another website or the panel itself.
+                BPanel serves each website from its own vhost. On OpenLiteSpeed nodes a site's <code className="text-[10px]">.htaccess</code> rewrite rules are loaded for that site only; nginx nodes do not execute them. The portable per-site rules below are validated by the node agent and cannot affect another website or the panel itself.
               </p>
             </div>
           )}
@@ -220,14 +267,36 @@ export function DomainSettingsModal({ domainId, domainName, open, onOpenChange }
           {query.data && tab === 'php' && (
             <div className="space-y-4">
               <div className="rounded-xl border border-border p-4">
-                <div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-primary" /><p className="text-[13px] font-medium">PHP-FPM limits</p></div>
-                <p className="mt-1 text-[11px] text-muted">Applied to this account's PHP pool. Changes reload PHP-FPM without dropping requests.</p>
+                <div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-primary" /><p className="text-[13px] font-medium">Per-website PHP settings</p></div>
+                <p className="mt-1 text-[11px] text-muted">Applied only to this website's PHP process. Other websites and the server default stay untouched.</p>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  {(['memory_limit', 'upload_max_filesize', 'post_max_size', 'max_execution_time', 'max_input_vars'] as const).map((key) => (
+                  {PHP_PRIMARY.map((key) => (
                     <Field key={key} label={key}><Input value={ini[key] ?? ''} onChange={(e) => setIni({ ...ini, [key]: e.target.value })} className="font-mono" /></Field>
                   ))}
                 </div>
-                <div className="mt-3 flex justify-end"><Button size="sm" loading={busy} onClick={() => void save({ php_ini: ini }, 'PHP settings applied')}>Apply PHP settings</Button></div>
+                <details className="mt-4 rounded-lg border border-border/70 bg-surface-2/40 p-3">
+                  <summary className="cursor-pointer text-[12px] font-medium text-foreground">Advanced PHP settings</summary>
+                  <p className="mt-2 text-[11px] text-muted">Optional overrides. Leave a field empty to use the server default. Unsafe directives and native extension loading are blocked on the server.</p>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    {PHP_EXTRA.map((key) => (
+                      <Field key={key} label={key}><Input value={ini[key] ?? ''} onChange={(e) => setIni({ ...ini, [key]: e.target.value })} className="font-mono" placeholder="server default" /></Field>
+                    ))}
+                  </div>
+                </details>
+                <p className="mt-3 text-[11px] text-muted">Need a PHP extension that is not installed? Ask an administrator to enable a vetted extension package for this node. Uploading arbitrary `.so` files is intentionally not supported.</p>
+                {session?.user.role === 'admin' && (
+                  <div className="mt-3 rounded-lg border border-border/70 bg-surface-2/40 p-3">
+                    <p className="text-[12px] font-medium">Install a vetted PHP extension</p>
+                    <p className="mt-1 text-[11px] text-muted">Installs a signed LSAPI extension package on this website's node and restarts its PHP process. Restricted to administrators.</p>
+                    <div className="mt-2 flex gap-2">
+                      <Select value={extension} onChange={(e) => setExtension(e.target.value)} className="max-w-48">
+                        {PHP_EXTENSIONS.map((name) => <option key={name} value={name}>{name}</option>)}
+                      </Select>
+                      <Button size="sm" loading={extensionBusy} onClick={() => void installExtension()}>Install package</Button>
+                    </div>
+                  </div>
+                )}
+                <div className="mt-3 flex justify-end"><Button size="sm" loading={busy} onClick={() => void save({ php_ini: Object.fromEntries(Object.entries(ini).filter(([, value]) => value.trim() !== '')) }, 'PHP settings applied')}>Apply PHP settings</Button></div>
               </div>
             </div>
           )}
@@ -338,7 +407,7 @@ function PrivacyPanel({ domainId, rows, onChange }: { domainId: string; rows: Pr
           </div>
         ))}
       </div>
-      <p className="text-[11px] text-muted">Passwords are stored as SHA-512 crypt hashes and applied to nginx basic auth. BPanel never stores the plaintext.</p>
+      <p className="text-[11px] text-muted">Passwords are stored as SHA-512 crypt hashes and applied to website basic auth. BPanel never stores the plaintext.</p>
     </div>
   );
 }

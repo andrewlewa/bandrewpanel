@@ -10,6 +10,8 @@ use crate::AppState;
 
 const ALLOWED_SERVICES: &[&str] = &[
     "nginx",
+    "lshttpd",
+    "openlitespeed",
     "postfix",
     "dovecot",
     "named",
@@ -456,6 +458,9 @@ pub async fn logs_tail(_state: &AppState, params: Value) -> AgentResult<Value> {
         "/var/log/auth.log",
         "/var/log/nginx/access.log",
         "/var/log/nginx/error.log",
+        "/usr/local/lsws/logs/access.log",
+        "/usr/local/lsws/logs/error.log",
+        "/usr/local/lsws/logs/stderr.log",
         "/var/log/mail.log",
         "/var/log/bpanel/agent.log",
         "/var/log/dpkg.log",

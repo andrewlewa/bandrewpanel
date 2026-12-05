@@ -91,7 +91,7 @@ export function SslPage() {
 
       <div className="mb-4 flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-[12px] text-muted">
         <ShieldCheck className="h-4 w-4 text-success" />
-        Certificates are written by the node agent and nginx is reloaded only after a successful configuration test.
+        Certificates are written by the node agent and the web server is reloaded only after a successful configuration test.
         <Badge tone={data.data?.certbot ? 'success' : 'warning'} className="ml-auto">{data.data?.certbot ? 'certbot available' : 'certbot not installed'}</Badge>
       </div>
 

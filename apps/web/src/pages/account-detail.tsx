@@ -284,7 +284,7 @@ export function AccountDetailPage() {
       {tab === 'domains' && (
         <Card>
           <CardHeader action={<Link to={`/domains?account=${a.id}`}><Button size="sm" variant="secondary">Manage domains</Button></Link>}>
-            <CardTitle subtitle="Primary and addon domains served by nginx">Domains</CardTitle>
+            <CardTitle subtitle="Primary and addon domains served by the web server">Domains</CardTitle>
           </CardHeader>
           <CardBody className="space-y-2">
             {a.domains.map((d) => (
@@ -353,7 +353,7 @@ export function AccountDetailPage() {
         open={Boolean(confirm)}
         onOpenChange={(v) => !v && setConfirm(null)}
         title={confirm === 'terminate' ? `Terminate ${a.domain}?` : confirm === 'suspend' ? `Suspend ${a.domain}?` : `Unsuspend ${a.domain}?`}
-        description={confirm === 'terminate' ? 'Deletes the Linux user, nginx configuration, DNS zones and mail configuration. Backups are retained. This cannot be undone.' : confirm === 'suspend' ? 'Websites will return 403 and the system user will be locked.' : 'Restores the website and unlocks the account.'}
+        description={confirm === 'terminate' ? 'Deletes the Linux user, web-server configuration, DNS zones and mail configuration. Backups are retained. This cannot be undone.' : confirm === 'suspend' ? 'Websites will return 403 and the system user will be locked.' : 'Restores the website and unlocks the account.'}
         confirmLabel={confirm === 'terminate' ? 'Terminate' : confirm === 'suspend' ? 'Suspend' : 'Unsuspend'}
         tone={confirm === 'unsuspend' ? 'primary' : 'danger'}
         loading={busy}

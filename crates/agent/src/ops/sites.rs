@@ -14,6 +14,7 @@ const ENABLED: &str = "/etc/nginx/sites-enabled";
 const SSL_DIR: &str = "/etc/bpanel/ssl";
 const PHP_RUN_DIR: &str = "/run/php";
 const EXTRA_ROOT: &str = "/etc/nginx/bpanel/sites";
+const OLS_VHOSTS: &str = "/usr/local/lsws/conf/vhosts";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SiteMeta {
@@ -48,6 +49,13 @@ fn site_dir(state: &AppState) -> PathBuf {
     state.config.state_dir.join("sites")
 }
 
+fn ols_mode(state: &AppState) -> bool {
+    matches!(
+        state.config.web_server.to_ascii_lowercase().as_str(),
+        "openlitespeed" | "ols"
+    )
+}
+
 fn meta_path(state: &AppState, domain: &str) -> PathBuf {
     site_dir(state).join(format!("{domain}.json"))
 }
@@ -68,6 +76,8 @@ fn require_nginx() -> AgentResult<()> {
 /// Install a catch-all vhost so an HTTPS request for a hostname without its
 /// own certificate never falls through to the panel's certificate and UI.
 pub async fn ensure_default_https() -> AgentResult<()> {
+    // The caller supplies no state; OpenLiteSpeed installation is initialized
+    // from the agent's OLS startup path instead.
     if !util::command_exists("nginx") {
         return Ok(());
     }
@@ -378,13 +388,26 @@ fn php_ini_lines(meta: &SiteMeta) -> String {
         "max_execution_time",
         "max_input_time",
         "max_input_vars",
+        "max_file_uploads",
+        "max_input_nesting_level",
         "error_reporting",
+        "default_charset",
         "date.timezone",
         "session.gc_maxlifetime",
+        "session.cookie_httponly",
+        "session.use_strict_mode",
         "opcache.enable",
         "opcache.memory_consumption",
+        "opcache.interned_strings_buffer",
+        "opcache.max_accelerated_files",
+        "opcache.validate_timestamps",
+        "opcache.revalidate_freq",
         "short_open_tag",
         "allow_url_fopen",
+        "expose_php",
+        "zlib.output_compression",
+        "realpath_cache_size",
+        "realpath_cache_ttl",
     ];
     let mut values: BTreeMap<String, String> = BTreeMap::new();
     values.insert("memory_limit".into(), "512M".into());
@@ -540,6 +563,11 @@ async fn nginx_modern_http2() -> bool {
 }
 
 async fn write_vhost(state: &AppState, meta: &SiteMeta) -> AgentResult<()> {
+    if ols_mode(state) {
+        let value = serde_json::to_value(meta)
+            .map_err(|_| AgentError::internal("Could not serialize site metadata"))?;
+        return crate::ops::ols::write_site_value(state, value).await;
+    }
     let _ = state;
     let with_ssl = meta.ssl && ssl_cert(&meta.domain).exists() && ssl_key(&meta.domain).exists();
     let conf = build_vhost(
@@ -698,22 +726,37 @@ pub async fn create(state: &AppState, params: Value) -> AgentResult<Value> {
     }
     let logs = format!("{}/logs", meta.username_home());
     util::ensure_dir_owned(Path::new(&logs), uid, gid, 0o750).await?;
-    let extra_dir = PathBuf::from(EXTRA_ROOT).join(&domain);
-    tokio::fs::create_dir_all(extra_dir.join("__bpanel"))
-        .await
-        .map_err(util::friendly_io)?;
-    let extra_file = extra_dir.join("bpanel.conf");
-    if !extra_file.exists() {
-        util::write_atomic(&extra_file, b"# BPanel site extras\n", 0o644).await?;
-    }
-    if let Some(version) = &php_version {
-        if kind == "php" {
-            tokio::fs::create_dir_all(PHP_RUN_DIR).await.ok();
-            ensure_php_pool(state, &meta, version).await?;
+    if !ols_mode(state) {
+        let extra_dir = PathBuf::from(EXTRA_ROOT).join(&domain);
+        tokio::fs::create_dir_all(extra_dir.join("__bpanel"))
+            .await
+            .map_err(util::friendly_io)?;
+        let extra_file = extra_dir.join("bpanel.conf");
+        if !extra_file.exists() {
+            util::write_atomic(&extra_file, b"# BPanel site extras\n", 0o644).await?;
+        }
+        if let Some(version) = &php_version {
+            if kind == "php" {
+                tokio::fs::create_dir_all(PHP_RUN_DIR).await.ok();
+                ensure_php_pool(state, &meta, version).await?;
+            }
         }
     }
-    write_vhost(state, &meta).await?;
     tokio::fs::create_dir_all(site_dir(state)).await?;
+    if ols_mode(state) {
+        util::write_atomic(
+            &meta_path(state, &domain),
+            serde_json::to_vec_pretty(&meta).unwrap(),
+            0o600,
+        )
+        .await?;
+        write_vhost(state, &meta).await?;
+        let _ = tokio::fs::remove_file(suspended_marker(state, &domain)).await;
+        return Ok(
+            json!({ "domain": domain, "docroot": docroot, "kind": kind, "php_version": php_version, "ssl": meta.ssl, "vhost": format!("{OLS_VHOSTS}/{domain}/vhconf.conf") }),
+        );
+    }
+    write_vhost(state, &meta).await?;
     util::write_atomic(
         &meta_path(state, &domain),
         serde_json::to_vec_pretty(&meta).unwrap(),
@@ -729,6 +772,11 @@ pub async fn create(state: &AppState, params: Value) -> AgentResult<Value> {
 pub async fn delete(state: &AppState, params: Value) -> AgentResult<Value> {
     util::require_root()?;
     let domain = util::validate_domain(&util::str_param(&params, "domain")?)?;
+    if ols_mode(state) {
+        let _ = tokio::fs::remove_file(meta_path(state, &domain)).await;
+        let _ = tokio::fs::remove_file(suspended_marker(state, &domain)).await;
+        return crate::ops::ols::delete(state, &domain).await;
+    }
     let _ = tokio::fs::remove_file(Path::new(ENABLED).join(format!("{domain}.conf"))).await;
     let _ = tokio::fs::remove_file(Path::new(AVAILABLE).join(format!("{domain}.conf"))).await;
     let _ = tokio::fs::remove_file(meta_path(state, &domain)).await;
@@ -744,8 +792,11 @@ pub async fn delete(state: &AppState, params: Value) -> AgentResult<Value> {
 
 pub async fn suspend(state: &AppState, params: Value) -> AgentResult<Value> {
     util::require_root()?;
-    require_nginx()?;
     let domain = util::validate_domain(&util::str_param(&params, "domain")?)?;
+    if ols_mode(state) {
+        return crate::ops::ols::suspend(state, &domain).await;
+    }
+    require_nginx()?;
     let enabled = Path::new(ENABLED).join(format!("{domain}.conf"));
     if !enabled.exists() && !meta_path(state, &domain).exists() {
         return Err(AgentError::not_found("Site not found"));
@@ -777,6 +828,9 @@ pub async fn suspend(state: &AppState, params: Value) -> AgentResult<Value> {
 pub async fn unsuspend(state: &AppState, params: Value) -> AgentResult<Value> {
     util::require_root()?;
     let domain = util::validate_domain(&util::str_param(&params, "domain")?)?;
+    if ols_mode(state) {
+        return crate::ops::ols::unsuspend(state, &domain).await;
+    }
     let block = Path::new("/etc/nginx/conf.d").join(format!("bpanel-suspended-{domain}.conf"));
     let _ = tokio::fs::remove_file(&block).await;
     let avail = Path::new(AVAILABLE).join(format!("{domain}.conf"));
@@ -796,7 +850,7 @@ pub async fn unsuspend(state: &AppState, params: Value) -> AgentResult<Value> {
     Ok(json!({ "suspended": false, "domain": domain }))
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, Serialize)]
 pub struct ExtrasConfig {
     #[serde(default)]
     pub redirects: Vec<RedirectRule>,
@@ -822,20 +876,20 @@ pub struct ExtrasConfig {
     pub headers: Vec<HeaderRule>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct AccessRule {
     pub mode: String,
     #[serde(default)]
     pub addresses: Vec<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct HeaderRule {
     pub name: String,
     pub value: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct RedirectRule {
     pub path: String,
     pub target: String,
@@ -846,20 +900,20 @@ fn default_redirect_code() -> u16 {
     301
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct PrivacyRule {
     pub path: String,
     pub username: String,
     pub hash: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct MimeRule {
     pub ext: String,
     pub mime: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct HotlinkRule {
     #[serde(default)]
     pub enabled: bool,
@@ -869,7 +923,7 @@ pub struct HotlinkRule {
     pub allow_empty_referer: bool,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct LeechRule {
     #[serde(default)]
     pub enabled: bool,
@@ -970,6 +1024,9 @@ fn safe_header_value(input: &str) -> Option<String> {
 
 pub async fn extras_sync(state: &AppState, params: Value) -> AgentResult<Value> {
     util::require_root()?;
+    if ols_mode(state) {
+        return crate::ops::ols::extras_sync(state, params).await;
+    }
     require_nginx()?;
     let domain = util::validate_domain(&util::str_param(&params, "domain")?)?;
     let cfg_value = params.get("config").cloned().unwrap_or_else(|| json!({}));
@@ -1254,7 +1311,9 @@ pub async fn php_version(state: &AppState, params: Value) -> AgentResult<Value> 
         .map_err(|_| AgentError::internal("Site metadata is corrupt"))?;
     meta.php_version = Some(version.clone());
     meta.kind = "php".into();
-    ensure_php_pool(state, &meta, &version).await?;
+    if !ols_mode(state) {
+        ensure_php_pool(state, &meta, &version).await?;
+    }
     write_vhost(state, &meta).await?;
     util::write_atomic(
         &meta_path(state, &domain),
@@ -1285,7 +1344,9 @@ pub async fn list(state: &AppState) -> AgentResult<Value> {
 
 pub async fn ssl_install(state: &AppState, params: Value) -> AgentResult<Value> {
     util::require_root()?;
-    require_nginx()?;
+    if !ols_mode(state) {
+        require_nginx()?;
+    }
     let domain = util::validate_domain(&util::str_param(&params, "domain")?)?;
     let cert = util::str_param(&params, "cert_pem")?;
     let key = util::str_param(&params, "key_pem")?;
@@ -1339,7 +1400,9 @@ pub async fn ssl_install(state: &AppState, params: Value) -> AgentResult<Value> 
 
 pub async fn ssl_selfsigned(state: &AppState, params: Value) -> AgentResult<Value> {
     util::require_root()?;
-    require_nginx()?;
+    if !ols_mode(state) {
+        require_nginx()?;
+    }
     let domain = util::validate_domain(&util::str_param(&params, "domain")?)?;
     tokio::fs::create_dir_all(SSL_DIR).await?;
     let cert = ssl_cert(&domain);

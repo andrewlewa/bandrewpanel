@@ -16,6 +16,7 @@ pub mod firewall;
 pub mod ftp;
 pub mod git;
 pub mod mail;
+pub mod ols;
 pub mod sites;
 pub mod system;
 pub mod users;
@@ -162,6 +163,10 @@ pub async fn capabilities() -> Vec<(&'static str, bool)> {
     let php_versions = php_versions().await;
     vec![
         ("nginx", util_cmd("nginx")),
+        (
+            "openlitespeed",
+            util_cmd("lswsctrl") || std::path::Path::new("/usr/local/lsws/bin/lswsctrl").exists(),
+        ),
         ("php-fpm", !php_versions.is_empty()),
         ("bind", util_cmd("named-checkzone") && util_cmd("rndc")),
         ("postfix", util_cmd("postfix") && util_cmd("postmap")),
@@ -209,6 +214,28 @@ pub async fn php_versions() -> Vec<String> {
             }
         }
     }
+    // OpenLiteSpeed nodes install LSPHP as /usr/local/lsws/lsphp83; the
+    // panel must still offer those versions even when no PHP-FPM tree exists.
+    if let Ok(mut dir) = tokio::fs::read_dir("/usr/local/lsws").await {
+        while let Ok(Some(entry)) = dir.next_entry().await {
+            let name = entry.file_name().to_string_lossy().to_string();
+            let Some(suffix) = name.strip_prefix("lsphp") else {
+                continue;
+            };
+            if suffix.len() < 2 || !suffix.chars().all(|c| c.is_ascii_digit()) {
+                continue;
+            }
+            let bin = entry.path().join("bin/lsphp");
+            if !bin.exists() {
+                continue;
+            }
+            let major = &suffix[..1];
+            let minor = &suffix[1..];
+            versions.push(format!("{major}.{minor}"));
+        }
+    }
+    versions.sort();
+    versions.dedup();
     versions.sort_by_key(|version| {
         let mut parts = version
             .split('.')
@@ -225,7 +252,8 @@ pub fn main_php_version(versions: &[String]) -> Option<String> {
 
 pub fn installed_services() -> Vec<(&'static str, &'static str)> {
     vec![
-        ("nginx", "Web server"),
+        ("nginx", "Web server (nginx)"),
+        ("lshttpd", "Web server (OpenLiteSpeed)"),
         ("postfix", "SMTP server"),
         ("dovecot", "IMAP/POP3 server"),
         ("named", "DNS server"),

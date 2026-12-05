@@ -215,7 +215,7 @@ export function FilesPage() {
       return;
     }
     if (file.name === '.htaccess') {
-      toast.info('nginx does not execute .htaccess in BPanel. Use Website settings → Access & headers for safe per-site rules.');
+      toast.info('OpenLiteSpeed executes .htaccess rewrite rules for this site; nginx nodes do not. Prefer Website settings for portable per-site rules.');
     }
     try {
       const data = await api<{ content: string; path: string }>('/files/read', { query: { account_id: accountId, path: file.path } });

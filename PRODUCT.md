@@ -28,7 +28,7 @@ That boundary is the durable product claim: a multi-node, self-auditing operatin
 
 BPanel is operated as a **managed SaaS by Bandrew Cloud**. Customers use the client panel; Bandrew Cloud staff use the administrator and reseller surfaces.
 
-The deployed environment is Debian/Ubuntu with PostgreSQL, Redis, nginx, BIND, Postfix, Dovecot, MariaDB, PHP-FPM, and the Rust node agent. A self-hosted installer exists so the managed service can be deployed on controlled infrastructure; it does not change the primary managed-service model.
+The deployed environment is Debian/Ubuntu with PostgreSQL, Redis, OpenLiteSpeed (or nginx for a node that has not been migrated), BIND, Postfix, Dovecot, MariaDB, PHP/LSAPI, and the Rust node agent. A self-hosted installer exists so the managed service can be deployed on controlled infrastructure; it does not change the primary managed-service model.
 
 The repository is the implementation source of truth, with deployment and operating guidance in `docs/INSTALL.md` and `docs/OPERATIONS.md`.
 
@@ -38,7 +38,7 @@ Confirmed capabilities:
 
 - multi-node fleet with `web`, `mail`, `dns`, `db`, and `backup` roles;
 - account, package, reseller, and client lifecycle management;
-- websites, PHP-FPM pools, redirects, error pages, MIME types, and hotlink controls;
+- websites, isolated PHP processes (OpenLiteSpeed LSAPI or PHP-FPM), redirects, error pages, MIME types, and hotlink controls;
 - DNS zones and records with validation and DNSSEC controls;
 - virtual mail domains, mailboxes, aliases, DKIM, Sieve, autoresponders, and queue controls;
 - PostgreSQL/MariaDB databases, users, grants, and dumps;

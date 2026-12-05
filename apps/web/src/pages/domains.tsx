@@ -128,7 +128,7 @@ export function DomainsPage() {
       </div>
 
       <AddDomainModal open={createOpen} onOpenChange={setCreateOpen} accountId={accountId} phpVersions={phpVersions} onCreated={() => { setCreateOpen(false); void queryClient.invalidateQueries({ queryKey: ['domains'] }); }} />
-      <ConfirmDialog open={Boolean(deleting)} onOpenChange={(v) => !v && setDeleting(null)} title={`Remove ${deleting?.name}?`} description="The nginx vhost is deleted. DNS records are removed unless kept manually. Files are not deleted." confirmLabel="Remove domain" loading={busy} onConfirm={remove} />
+      <ConfirmDialog open={Boolean(deleting)} onOpenChange={(v) => !v && setDeleting(null)} title={`Remove ${deleting?.name}?`} description="The website vhost is deleted. DNS records are removed unless kept manually. Files are not deleted." confirmLabel="Remove domain" loading={busy} onConfirm={remove} />
       <Modal open={Boolean(phpTarget)} onOpenChange={(v) => !v && setPhpTarget(null)} title="Change PHP version" description={phpTarget?.name} footer={<><Button variant="ghost" onClick={() => setPhpTarget(null)}>Cancel</Button><Button loading={busy} disabled={!phpVersion} onClick={() => void setPhp()}>Apply</Button></>}>
         <Field label="PHP version" hint={phpVersions.length ? 'Detected on this account’s node.' : 'No PHP-FPM version detected on this node.'}>
           <Select value={phpVersion} onChange={(e) => setPhpVersion(e.target.value)} disabled={!phpVersions.length}>

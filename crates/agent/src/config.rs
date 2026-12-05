@@ -21,6 +21,14 @@ pub struct Config {
     pub vmail_root: PathBuf,
     #[serde(default = "default_php_fpm")]
     pub php_fpm_dir: String,
+    #[serde(default = "default_web_server")]
+    pub web_server: String,
+    #[serde(default = "default_http_port")]
+    pub web_http_port: u16,
+    #[serde(default = "default_https_port")]
+    pub web_https_port: u16,
+    #[serde(default)]
+    pub panel_domain: String,
     #[serde(default)]
     pub panel_url: Option<String>,
 }
@@ -43,6 +51,15 @@ fn default_vmail() -> PathBuf {
 fn default_php_fpm() -> String {
     "/etc/php".into()
 }
+fn default_web_server() -> String {
+    "nginx".into()
+}
+fn default_http_port() -> u16 {
+    80
+}
+fn default_https_port() -> u16 {
+    443
+}
 
 impl Default for Config {
     fn default() -> Self {
@@ -55,6 +72,10 @@ impl Default for Config {
             backup_dir: default_backup_dir(),
             vmail_root: default_vmail(),
             php_fpm_dir: default_php_fpm(),
+            web_server: default_web_server(),
+            web_http_port: default_http_port(),
+            web_https_port: default_https_port(),
+            panel_domain: String::new(),
             panel_url: None,
         }
     }
@@ -96,6 +117,12 @@ impl Config {
         }
         if let Ok(v) = std::env::var("BPANEL_HOME_ROOT") {
             cfg.home_root = v.into();
+        }
+        if let Ok(v) = std::env::var("BPANEL_WEB_SERVER") {
+            cfg.web_server = v;
+        }
+        if let Ok(v) = std::env::var("BPANEL_PANEL_DOMAIN") {
+            cfg.panel_domain = v;
         }
         Ok(cfg)
     }

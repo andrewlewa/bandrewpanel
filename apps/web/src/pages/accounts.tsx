@@ -376,7 +376,7 @@ function CreateAccountModal({ open, onOpenChange, onCreated }: { open: boolean; 
       open={open}
       onOpenChange={onOpenChange}
       title="Create hosting account"
-      description="Provisions a Linux user, nginx virtual host, PHP-FPM pool, DNS and mail domain on the selected node."
+      description="Provisions a Linux user, website vhost, PHP process, DNS and mail domain on the selected node."
       size="lg"
       footer={
         <>
@@ -445,7 +445,7 @@ function CreateAccountModal({ open, onOpenChange, onCreated }: { open: boolean; 
           <Switch checked={form.create_mail} onCheckedChange={(v) => setForm({ ...form, create_mail: v })} label="Create mail domain" />
         </div>
         <p className="text-[11px] leading-relaxed text-muted">
-          Provisioning runs on the node agent: system user, resource limits, PHP-FPM pool, nginx vhost, DNS zone and mail maps. If a step fails, the account is kept in <span className="font-medium">pending</span> so you can retry without losing data.
+          Provisioning runs on the node agent: system user, resource limits, PHP process, website vhost, DNS zone and mail maps. If a step fails, the account is kept in <span className="font-medium">pending</span> so you can retry without losing data.
         </p>
       </div>
     </Modal>

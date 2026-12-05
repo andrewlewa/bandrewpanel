@@ -19,16 +19,16 @@ Legend: **Tested**, **Implemented**, **Partial**, **Integration**, **Not yet**.
 | Files | Web Disk / WebDAV | Not yet | no WebDAV server in the panel stack |
 | Files | file manager, drag-and-drop, folder upload, bulk delete | Tested | authenticated account scope; protected system folders |
 | Files | backup/restore | Tested | account archives, checksum, restore |
-| Domains | primary, addon/parked, subdomain, alias, docroot | Tested | nginx + DNS |
-| Domains | redirects, wildcard aliases, routing | Tested | safe per-site access/header rules; no raw .htaccess execution |
+| Domains | primary, addon/parked, subdomain, alias, docroot | Tested | web server + DNS |
+| Domains | redirects, wildcard aliases, routing | Tested | safe per-site access/header rules; per-vhost .htaccess mod_rewrite on OpenLiteSpeed |
 | Domains | DNS editor A/AAAA/CNAME/MX/TXT/SRV/CAA/DMARC, DNSSEC | Tested | BIND validation; type-aware fields including SRV priority/weight/port/target and CAA flags/tag/value |
 | Domains | DNS propagation/lookup | Tested | resolver query endpoint |
 | Domains | dynamic DNS | Not yet | |
-| Websites | hosting, PHP versions, PHP INI, PHP-FPM | Tested | per-account pool; installed PHP versions are detected by the agent and offered by the installer/UI, with automatic fallback if a requested version is unavailable |
+| Websites | hosting, PHP versions, PHP INI, isolated PHP process | Tested | per-account PHP process; installed PHP versions are detected by the agent and offered by the installer/UI, with automatic fallback if a requested version is unavailable; per-site PHP settings are allow-listed |
 | Websites | WordPress install/update/plugins/themes | Tested | |
 | Websites | WordPress staging/clone | Not yet | manual clone workflow only |
 | Websites | site builder, SEO, site-quality monitoring | Not yet | integration boundary |
-| Websites | error pages, MIME, handlers, index files | Tested | nginx includes |
+| Websites | error pages, MIME, handlers, index files | Tested | web-server includes |
 | Websites | hotlink/leech protection, directory privacy | Tested | |
 | Email | mailboxes, quota, password, webmail | Tested | built-in webmail reads/sends/deletes; sent copy appended to the IMAP Sent folder and verified |
 | Email | forwarders, autoresponders, catch-all, routing | Tested | Sieve vacation verified |
@@ -41,7 +41,7 @@ Legend: **Tested**, **Implemented**, **Partial**, **Integration**, **Not yet**.
 | Databases | users, grants, remote hosts | Tested | |
 | Databases | SQL import/repair UI, phpMyAdmin/phpPgAdmin | Not yet | |
 | Programming | PHP selector, Node/Python/Ruby apps, Git, terminal, cron | Tested | systemd apps + runner |
-| Programming | PHP extension manager, Composer/Perl helpers | Not yet | node tooling integration |
+| Programming | PHP extension manager, Composer/Perl helpers | Partial | admin-controlled vetted extension packages; arbitrary `.so` upload is intentionally disabled |
 | SSL | Let's Encrypt, self-signed, install, renewal, force HTTPS | Tested | auto-renew scheduler |
 | SSL | CSR/private-key UI | Not yet | custom cert install exists |
 | Security | IP blocker, 2FA, API tokens, SSH keys, audit | Tested | |
@@ -61,7 +61,7 @@ Legend: **Tested**, **Implemented**, **Partial**, **Integration**, **Not yet**.
 | DNS | zones/records, DNSSEC, templates | Partial | templates table; cluster/sync not yet |
 | IP | inventory, shared/dedicated, IPv4/IPv6, rDNS | Implemented | OS IP changes are manual |
 | Mail server | Postfix/Dovecot, queue, DKIM/SPF/DMARC | Tested | rate limiting/reputation not yet |
-| Web server | nginx vhosts, PHP-FPM, logs | Tested | module UI not yet |
+| Web server | OpenLiteSpeed or nginx vhosts, isolated PHP, logs | Tested | node agent selects the backend with `web_server` |
 | Database server | config/users/remote/repair | Partial | DB-level operations; server config editor not yet |
 | Backup | schedules, retention, destinations, account restore | Tested | full-server backup not yet |
 | Security | brute force, firewall, policies, advisor | Partial | WAF rules not bundled; ClamAV mail scanning available |
@@ -75,7 +75,7 @@ Legend: **Tested**, **Implemented**, **Partial**, **Integration**, **Not yet**.
 ## Verification evidence
 
 - PostgreSQL 18 migrations and seed.
-- Real account provisioning: nginx vhost, PHP 8.5 FPM socket, DNS zone, mailbox,
+- Real account provisioning: website vhost, PHP process, DNS zone, mailbox,
   certificate, cron and backup.
 - Mail delivery and IMAP, Sieve filter, vacation response, mailing list.
 - Dovecot 2.3 (Ubuntu 24.04) and 2.4 configuration paths; Ubuntu 24.04 VPS

@@ -161,7 +161,7 @@ function CreateAppModal({ open, onOpenChange, accountId, username, onCreated }: 
           <Field label="Port" hint="Bind the app to 127.0.0.1."><Input type="number" value={form.port} onChange={(e) => setForm({ ...form, port: Number(e.target.value) })} /></Field>
         </div>
         <Field label="Environment variables" hint="One KEY=value per line."><Textarea rows={3} value={form.env} onChange={(e) => setForm({ ...form, env: e.target.value })} className="font-mono text-[11px]" placeholder={'NODE_ENV=production\nAPI_KEY=…'} /></Field>
-        <Field label="Reverse proxy domain (optional)" hint="Creates an nginx vhost pointing at the app port."><Input value={form.domain} onChange={(e) => setForm({ ...form, domain: e.target.value })} placeholder="api.example.com" /></Field>
+        <Field label="Reverse proxy domain (optional)" hint="Creates a web-server vhost pointing at the app port."><Input value={form.domain} onChange={(e) => setForm({ ...form, domain: e.target.value })} placeholder="api.example.com" /></Field>
       </div>
     </Modal>
   );
