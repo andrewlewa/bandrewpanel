@@ -46,7 +46,9 @@ Tokens are hashed at rest, scoped and may have an expiry. They do not use CSRF.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/healthz` | liveness + PostgreSQL/Redis state (public) |
-| GET | `/public/branding` | panel name/accent for the login screen |
+| GET | `/public/branding` | panel name/accent/logo for the login screen |
+| GET | `/public/branding/logo` | uploaded public logo bytes (404 when unset) |
+| POST/DELETE | `/settings/branding/logo` | upload or remove the admin-configured logo |
 | POST | `/auth/login` | password login, optional TOTP challenge |
 | POST | `/auth/2fa/verify` | finish a TOTP/recovery-code challenge |
 | GET | `/me` | current user, permissions, branding |

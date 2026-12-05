@@ -115,7 +115,7 @@ export function SettingsPage() {
             <CardHeader action={<Paintbrush className="h-4 w-4 text-muted" />}><CardTitle subtitle="Shown across the admin and client panels">White-label</CardTitle></CardHeader>
             <CardBody className="space-y-4">
               <Field label="Panel name"><Input value={val('branding.panel_name')} onChange={(e) => set('branding.panel_name', e.target.value)} /></Field>
-              <Field label="Logo" hint="PNG, JPEG, WebP or GIF; up to 2 MB. A square mark or a wordmark with a transparent background works best.">
+              <Field label="Logo" hint="PNG, JPEG, WebP or GIF; up to 2 MB. A square mark or a wordmark with a transparent background works best. Uploads apply immediately.">
                 <div className="flex flex-wrap items-center gap-4">
                   <div className="grid h-16 w-16 place-items-center overflow-hidden rounded-xl border border-border bg-surface-2">
                     <BrandMark src={val('branding.logo_url') || null} name={val('branding.panel_name') || 'BPanel'} size={48} />
