@@ -83,14 +83,16 @@ export function LoginPage() {
         <div className="relative z-10 flex h-full flex-col p-10 xl:p-14">
           <div className="flex items-center gap-2.5">
             {branding.data?.logo_url ? (
-              <BrandLogo src={branding.data.logo_url} name={panelName} size={36} />
+              <BrandLogo src={branding.data.logo_url} name={panelName} size={36} showWordmark={branding.data?.show_wordmark !== false} />
             ) : (
               <>
                 <BrandMark size={36} name={panelName} />
-                <div>
-                  <p className="text-[17px] font-semibold tracking-[-0.03em]">{panelName}</p>
-                  <p className="text-[10px] uppercase tracking-[0.16em] text-muted">Hosting control plane</p>
-                </div>
+                {branding.data?.show_wordmark !== false && (
+                  <div>
+                    <p className="text-[17px] font-semibold tracking-[-0.03em]">{panelName}</p>
+                    <p className="text-[10px] uppercase tracking-[0.16em] text-muted">Hosting control plane</p>
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -139,11 +141,11 @@ export function LoginPage() {
         <div className="flex items-center justify-between p-6 lg:p-8">
           <div className="flex items-center gap-2 lg:hidden">
             {branding.data?.logo_url ? (
-              <BrandLogo src={branding.data.logo_url} name={panelName} size={30} />
+              <BrandLogo src={branding.data.logo_url} name={panelName} size={30} showWordmark={branding.data?.show_wordmark !== false} />
             ) : (
               <>
                 <BrandMark size={30} name={panelName} />
-                <span className="text-[15px] font-semibold tracking-[-0.02em]">{panelName}</span>
+                {branding.data?.show_wordmark !== false && <span className="text-[15px] font-semibold tracking-[-0.02em]">{panelName}</span>}
               </>
             )}
           </div>

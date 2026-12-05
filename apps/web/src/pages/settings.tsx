@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { Check, Globe2, ImagePlus, Paintbrush, Server, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 import { api, apiErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { BrandMark } from '../components/brand';
+import { BrandLogo, BrandMark } from '../components/brand';
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Field, Input, PageHeader, PageTabs, Select, Skeleton } from '../components/ui';
 
 type Settings = Record<string, unknown>;
@@ -35,7 +35,7 @@ export function SettingsPage() {
     setBusy(true);
     try {
       const payload: Record<string, unknown> = {};
-      for (const key of ['branding.panel_name', 'branding.accent', 'branding.support_url', 'branding.footer_text', 'security.session_hours', 'security.idle_minutes', 'security.max_login_attempts', 'security.lockout_minutes', 'security.password_min_length', 'updates.channel', 'updates.auto', 'backup.retention_days', 'mail.default_quota_mb']) {
+      for (const key of ['branding.panel_name', 'branding.accent', 'branding.support_url', 'branding.footer_text', 'branding.show_wordmark', 'security.session_hours', 'security.idle_minutes', 'security.max_login_attempts', 'security.lockout_minutes', 'security.password_min_length', 'updates.channel', 'updates.auto', 'backup.retention_days', 'mail.default_quota_mb']) {
         if (key in form) payload[key] = form[key];
       }
       await api('/settings', { method: 'PATCH', json: payload });
@@ -142,6 +142,18 @@ export function SettingsPage() {
                   </div>
                 </div>
               </Field>
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-surface-2/40 p-3">
+                <input
+                  type="checkbox"
+                  checked={form['branding.show_wordmark'] !== false}
+                  onChange={(e) => set('branding.show_wordmark', e.target.checked)}
+                  className="mt-0.5 accent-[var(--primary)]"
+                />
+                <span>
+                  <span className="block text-[12px] font-medium">Show panel name next to the logo</span>
+                  <span className="mt-0.5 block text-[11px] text-muted">Keeps the panel name visible when a custom logo is uploaded. Saved with the other branding changes.</span>
+                </span>
+              </label>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Accent colour" hint="Used for primary actions and highlights."><div className="flex gap-2"><input type="color" value={val('branding.accent') || '#F97316'} onChange={(e) => set('branding.accent', e.target.value)} className="h-10 w-12 rounded-lg border border-border bg-surface" /><Input value={val('branding.accent')} onChange={(e) => set('branding.accent', e.target.value)} className="font-mono" /></div></Field>
                 <Field label="Support URL"><Input value={val('branding.support_url')} onChange={(e) => set('branding.support_url', e.target.value)} placeholder="https://support.example.com" /></Field>
@@ -155,9 +167,8 @@ export function SettingsPage() {
             <CardBody className="space-y-3">
               <div className="rounded-xl border border-border p-4">
                 <div className="mb-2">
-                  <BrandMark src={val('branding.logo_url') || null} name={val('branding.panel_name') || 'BPanel'} size={36} />
+                  <BrandLogo src={val('branding.logo_url') || null} name={val('branding.panel_name') || 'BPanel'} size={36} showWordmark={form['branding.show_wordmark'] !== false} />
                 </div>
-                <p className="text-sm font-semibold">{val('branding.panel_name') || 'BPanel'}</p>
                 <p className="text-[11px] text-muted">{val('branding.footer_text') || 'Hosting control panel'}</p>
               </div>
               <Badge tone="primary">Preview only until saved</Badge>

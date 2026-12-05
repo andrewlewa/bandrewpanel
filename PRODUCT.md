@@ -65,7 +65,7 @@ Open decisions to confirm before launch:
 
 The product name is **BPanel**. It is an independent product and must not use third-party hosting-panel brand names in code, documentation, UI, commits, or customer-facing copy.
 
-The default logo is the orange rounded-square “B” mark in `apps/web/public/favicon.svg`, with the in-app mark implemented in `apps/web/src/components/brand.tsx`. Administrators can replace the in-app mark with an uploaded PNG, JPEG, WebP or GIF (up to 2 MB) under **Settings → Branding**; the mark falls back to the built-in BPanel mark when no custom logo is configured. The current visual system is documented separately in `docs/DESIGN.md`; this product record does not redefine it.
+The default logo is the orange rounded-square “B” mark in `apps/web/public/favicon.svg`, with the in-app mark implemented in `apps/web/src/components/brand.tsx`. Administrators can replace the in-app mark with an uploaded PNG, JPEG, WebP or GIF (up to 2 MB) under **Settings → Branding**; the mark falls back to the built-in BPanel mark when no custom logo is configured. The panel-name wordmark can stay visible beside a custom logo (default on), and the browser favicon follows the uploaded logo automatically. The current visual system is documented separately in `docs/DESIGN.md`; this product record does not redefine it.
 
 ## Evidence on Hand
 

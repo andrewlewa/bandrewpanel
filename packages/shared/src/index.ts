@@ -27,6 +27,7 @@ export interface Branding {
   accent: string;
   support_url: string | null;
   logo_url: string | null;
+  show_wordmark: boolean;
   footer_text: string;
   version: string;
 }

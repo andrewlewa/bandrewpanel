@@ -10,7 +10,7 @@ import { env } from '../env.js';
 
 const ALLOWED_PREFIXES = ['branding.', 'security.', 'updates.', 'mail.', 'backup.', 'dns.', 'ssl.', 'server.'];
 const ALLOWED_KEYS = new Set([
-  'branding.panel_name', 'branding.accent', 'branding.support_url', 'branding.logo_url', 'branding.footer_text',
+  'branding.panel_name', 'branding.accent', 'branding.support_url', 'branding.logo_url', 'branding.footer_text', 'branding.show_wordmark',
   'security.password_min_length', 'security.session_hours', 'security.idle_minutes', 'security.max_login_attempts', 'security.lockout_minutes',
   'updates.channel', 'updates.auto', 'mail.default_quota_mb', 'backup.retention_days', 'server.profile',
   'dns.ns1', 'dns.ns2', 'dns.public_ip', 'ssl.acme_email',

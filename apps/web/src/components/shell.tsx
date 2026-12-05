@@ -54,7 +54,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center gap-2.5 border-b border-border px-5">
-        <BrandLogo src={session?.branding.logo_url} name={session?.branding.panel_name} size={32} />
+        <BrandLogo src={session?.branding.logo_url} name={session?.branding.panel_name} size={32} showWordmark={session?.branding.show_wordmark !== false} />
       </div>
       <nav className="flex-1 overflow-y-auto px-3 py-4">
         {groups.map((group) => (

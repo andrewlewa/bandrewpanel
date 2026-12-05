@@ -1,6 +1,9 @@
+import { useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from './lib/auth';
+import { usePublicBranding } from './lib/use-branding';
+import { applyBrandingFavicon } from './lib/favicon';
 import { Shell } from './components/shell';
 import { LoginPage } from './pages/login';
 import { DashboardPage } from './pages/dashboard';
@@ -48,39 +51,50 @@ function Protected() {
   return <Shell />;
 }
 
+function BrandingFavicon() {
+  const { data, isSuccess } = usePublicBranding();
+  useEffect(() => {
+    if (isSuccess) applyBrandingFavicon(data?.logo_url);
+  }, [data?.logo_url, isSuccess]);
+  return null;
+}
+
 export function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route element={<Protected />}>
-        <Route index element={<Navigate to="/dashboard" replace />} />
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/accounts" element={<AccountsPage />} />
-        <Route path="/accounts/:id" element={<AccountDetailPage />} />
-        <Route path="/nodes" element={<NodesPage />} />
-        <Route path="/packages" element={<PackagesPage />} />
-        <Route path="/resellers" element={<ResellersPage />} />
-        <Route path="/files" element={<FilesPage />} />
-        <Route path="/domains" element={<DomainsPage />} />
-        <Route path="/dns" element={<DnsPage />} />
-        <Route path="/mail" element={<MailPage />} />
-        <Route path="/webmail" element={<WebmailPage />} />
-        <Route path="/databases" element={<DatabasesPage />} />
-        <Route path="/ssl" element={<SslPage />} />
-        <Route path="/cron" element={<CronPage />} />
-        <Route path="/apps" element={<AppsPage />} />
-        <Route path="/wordpress" element={<WordpressPage />} />
-        <Route path="/developer" element={<DeveloperPage />} />
-        <Route path="/backups" element={<BackupsPage />} />
-        <Route path="/ftp" element={<FtpPage />} />
-        <Route path="/security" element={<SecurityPage />} />
-        <Route path="/monitoring" element={<MonitoringPage />} />
-        <Route path="/services" element={<ServicesPage />} />
-        <Route path="/audit" element={<AuditPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
-        <Route path="/profile" element={<ProfilePage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Route>
-    </Routes>
+    <>
+      <BrandingFavicon />
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route element={<Protected />}>
+          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/accounts" element={<AccountsPage />} />
+          <Route path="/accounts/:id" element={<AccountDetailPage />} />
+          <Route path="/nodes" element={<NodesPage />} />
+          <Route path="/packages" element={<PackagesPage />} />
+          <Route path="/resellers" element={<ResellersPage />} />
+          <Route path="/files" element={<FilesPage />} />
+          <Route path="/domains" element={<DomainsPage />} />
+          <Route path="/dns" element={<DnsPage />} />
+          <Route path="/mail" element={<MailPage />} />
+          <Route path="/webmail" element={<WebmailPage />} />
+          <Route path="/databases" element={<DatabasesPage />} />
+          <Route path="/ssl" element={<SslPage />} />
+          <Route path="/cron" element={<CronPage />} />
+          <Route path="/apps" element={<AppsPage />} />
+          <Route path="/wordpress" element={<WordpressPage />} />
+          <Route path="/developer" element={<DeveloperPage />} />
+          <Route path="/backups" element={<BackupsPage />} />
+          <Route path="/ftp" element={<FtpPage />} />
+          <Route path="/security" element={<SecurityPage />} />
+          <Route path="/monitoring" element={<MonitoringPage />} />
+          <Route path="/services" element={<ServicesPage />} />
+          <Route path="/audit" element={<AuditPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
+    </>
   );
 }

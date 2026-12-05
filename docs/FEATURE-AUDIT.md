@@ -69,7 +69,7 @@ Legend: **Tested**, **Implemented**, **Partial**, **Integration**, **Not yet**.
 | Maintenance | reboot, process/disk/log, queue | Tested | |
 | Migration | transfer, server-to-server, import/export | Not yet | |
 | API/dev | REST, tokens, HMAC webhooks, audit | Tested | plugins/theme/locale manager not yet |
-| Admin | branding, feature lists, notifications, updates | Partial | logo upload in Settings → Branding; locale packs/theme manager not yet |
+| Admin | branding, feature lists, notifications, updates | Partial | logo upload, optional wordmark and automatic favicon in Settings → Branding; locale packs/theme manager not yet |
 
 ## Verification evidence
 

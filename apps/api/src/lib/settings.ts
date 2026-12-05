@@ -7,6 +7,7 @@ const DEFAULTS: Record<string, unknown> = {
   'branding.accent': '#F97316',
   'branding.support_url': null,
   'branding.logo_url': null,
+  'branding.show_wordmark': true,
   'branding.footer_text': 'BPanel — hosting control panel',
   'security.password_min_length': 12,
   'security.session_hours': 12,
@@ -51,6 +52,7 @@ export async function getBranding(): Promise<Branding> {
     accent: String(s['branding.accent'] ?? '#F97316'),
     support_url: (s['branding.support_url'] as string | null) ?? null,
     logo_url: (s['branding.logo_url'] as string | null) ?? null,
+    show_wordmark: s['branding.show_wordmark'] !== false && s['branding.show_wordmark'] !== 'false',
     footer_text: String(s['branding.footer_text'] ?? ''),
     version: '1.0.0',
   };

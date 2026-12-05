@@ -46,29 +46,34 @@ export function BrandLogo({
   name = 'BPanel',
   size = 32,
   className,
+  showWordmark = true,
 }: {
   src?: string | null;
   name?: string;
   size?: number;
   className?: string;
+  showWordmark?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
   if (src && !failed) {
     return (
-      <img
-        src={src}
-        alt={`${name || 'BPanel'} logo`}
-        className={cn('shrink-0 object-contain', className)}
-        style={{ height: size, maxWidth: size * 5, width: 'auto' }}
-        onError={() => setFailed(true)}
-      />
+      <div className={cn('flex min-w-0 items-center gap-2.5', className)}>
+        <img
+          src={src}
+          alt={`${name || 'BPanel'} logo`}
+          className="shrink-0 object-contain"
+          style={{ height: size, maxWidth: size * (showWordmark ? 3 : 5), width: 'auto' }}
+          onError={() => setFailed(true)}
+        />
+        {showWordmark && <BrandWordmark name={name} />}
+      </div>
     );
   }
   return (
     <>
       <BrandMark size={size} />
-      <BrandWordmark name={name} />
+      {showWordmark && <BrandWordmark name={name} />}
     </>
   );
 }
