@@ -49,8 +49,9 @@ control. An administrator can install a vetted `lsphp<version>-<extension>` pack
 from the website's PHP tab; the extension is then available to websites using that PHP version.
 
 OpenLiteSpeed's per-vhost `autoLoadHtaccess` support is enabled, so a website's own
-`.htaccess` mod_rewrite rules are read for that vhost only. OLS caches these rules; a restart is
-needed after changing an existing `.htaccess` file. Non-rewrite Apache directives are ignored.
+`.htaccess` mod_rewrite rules are read for that vhost only. OLS caches these rules; after editing
+an existing `.htaccess` file the node must be restarted (the agent startup does this) before the
+new rules take effect. Non-rewrite Apache directives are ignored.
 
 ## Certificates
 
