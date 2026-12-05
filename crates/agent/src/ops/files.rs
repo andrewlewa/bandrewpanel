@@ -682,6 +682,7 @@ pub async fn upload(
     let username = util::validate_username(username)?;
     let home = util::account_home(state, &username)?;
     let target = util::resolve_for_write(&home, path).await?;
+    let (uid, gid) = util::uid_gid(&username)?;
     if target.is_dir() {
         return Err(AgentError::bad_request(
             "is_directory",
@@ -695,6 +696,19 @@ pub async fn upload(
         tokio::fs::create_dir_all(parent)
             .await
             .map_err(util::friendly_io)?;
+        // Folder uploads can create several levels at once. Keep the newly
+        // created directories owned by the hosting user, not by the agent.
+        let mut current = Some(parent);
+        while let Some(dir) = current {
+            if !dir.starts_with(&home) {
+                break;
+            }
+            util::chown_best_effort(dir, uid, gid);
+            if dir == home {
+                break;
+            }
+            current = dir.parent();
+        }
     }
     let tmp = target
         .parent()
@@ -706,7 +720,6 @@ pub async fn upload(
     tokio::fs::rename(&tmp, &target)
         .await
         .map_err(util::friendly_io)?;
-    let (uid, gid) = util::uid_gid(&username)?;
     util::set_owner(&target, uid, gid)?;
     Ok(
         json!({ "uploaded": true, "path": path, "size": data.len(), "file": entry_json(&home, &target) }),

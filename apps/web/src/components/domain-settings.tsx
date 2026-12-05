@@ -9,6 +9,8 @@ import { cn } from '../lib/utils';
 type Hotlink = { enabled: boolean; extensions: string[]; allow_empty_referer: boolean };
 type Leech = { enabled: boolean; max_connections: number };
 type Mime = { ext: string; mime: string };
+type Access = { mode: 'allow' | 'deny'; addresses: string[] };
+type Header = { name: string; value: string };
 export type SiteSettings = {
   error_pages?: Record<string, string>;
   mime_types?: Mime[];
@@ -17,6 +19,8 @@ export type SiteSettings = {
   index_files?: string[];
   php_ini?: Record<string, string>;
   force_https?: boolean;
+  access?: Access | null;
+  headers?: Header[];
 };
 
 type RedirectRow = { id: string; path: string; target: string; status_code: number; created_at: string };
@@ -28,6 +32,7 @@ const TABS = [
   { id: 'web', label: 'Web rules' },
   { id: 'redirects', label: 'Redirects' },
   { id: 'privacy', label: 'Privacy' },
+  { id: 'access', label: 'Access & headers' },
   { id: 'php', label: 'PHP' },
   { id: 'advanced', label: 'MIME & indexes' },
 ] as const;
@@ -43,6 +48,9 @@ export function DomainSettingsModal({ domainId, domainName, open, onOpenChange }
   const [errorCode, setErrorCode] = useState('404');
   const [errorHtml, setErrorHtml] = useState('');
   const [ini, setIni] = useState<Record<string, string>>({});
+  const [accessMode, setAccessMode] = useState<'allow' | 'deny'>('deny');
+  const [accessText, setAccessText] = useState('');
+  const [headerText, setHeaderText] = useState('');
 
   const query = useQuery({
     queryKey: ['domain-settings', domainId],
@@ -57,6 +65,9 @@ export function DomainSettingsModal({ domainId, domainName, open, onOpenChange }
     setIndexText((s.index_files?.length ? s.index_files : ['index.php', 'index.html']).join(', '));
     setHotlinkExt((s.hotlink?.extensions?.length ? s.hotlink.extensions : ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg']).join(', '));
     setMimeText((s.mime_types ?? []).map((m) => `${m.ext} ${m.mime}`).join('\n'));
+    setAccessMode(s.access?.mode ?? 'deny');
+    setAccessText((s.access?.addresses ?? []).join('\n'));
+    setHeaderText((s.headers ?? []).map((h) => `${h.name}: ${h.value}`).join('\n'));
     setIni({
       memory_limit: s.php_ini?.memory_limit ?? '512M',
       upload_max_filesize: s.php_ini?.upload_max_filesize ?? '256M',
@@ -158,6 +169,53 @@ export function DomainSettingsModal({ domainId, domainName, open, onOpenChange }
 
           {query.data && tab === 'redirects' && <RedirectsPanel domainId={query.data.domain.id} rows={query.data.redirects} onChange={refresh} />}
           {query.data && tab === 'privacy' && <PrivacyPanel domainId={query.data.domain.id} rows={query.data.privacy} onChange={refresh} />}
+
+          {query.data && tab === 'access' && (
+            <div className="space-y-4">
+              <section className="rounded-xl border border-border p-4">
+                <p className="text-[13px] font-medium">IP access rules</p>
+                <p className="mt-0.5 text-[11px] text-muted">Allow or deny visitors by IPv4/IPv6 address or CIDR. Rules apply only to this website.</p>
+                <div className="mt-3 grid gap-3 sm:grid-cols-[120px_1fr]">
+                  <Field label="Mode">
+                    <Select value={accessMode} onChange={(e) => setAccessMode(e.target.value === 'allow' ? 'allow' : 'deny')}>
+                      <option value="deny">Deny listed</option>
+                      <option value="allow">Allow only listed</option>
+                    </Select>
+                  </Field>
+                  <Field label="Addresses" hint="One IP or CIDR per line.">
+                    <Textarea value={accessText} onChange={(e) => setAccessText(e.target.value)} rows={5} placeholder={'203.0.113.10\n198.51.100.0/24'} className="font-mono text-[11px]" />
+                  </Field>
+                </div>
+                <div className="mt-2 flex justify-end gap-2">
+                  {settings.access && <Button size="sm" variant="ghost" loading={busy} onClick={() => void save({ access: null }, 'IP access rules cleared')}>Clear rules</Button>}
+                  <Button size="sm" loading={busy} disabled={!accessText.trim()} onClick={() => void save({
+                    access: {
+                      mode: accessMode,
+                      addresses: accessText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+                    },
+                  }, 'IP access rules saved')}>Save access rules</Button>
+                </div>
+              </section>
+
+              <section className="rounded-xl border border-border p-4">
+                <p className="text-[13px] font-medium">Response headers</p>
+                <p className="mt-0.5 text-[11px] text-muted">One <code className="text-[10px]">Name: value</code> per line. Header names and values are validated; unsafe names such as Host and Content-Length are rejected.</p>
+                <Textarea value={headerText} onChange={(e) => setHeaderText(e.target.value)} rows={5} placeholder={'X-Robots-Tag: noindex\nPermissions-Policy: geolocation=()'} className="mt-3 font-mono text-[11px]" />
+                <div className="mt-2 flex justify-end">
+                  <Button size="sm" loading={busy} onClick={() => void save({
+                    headers: headerText.split(/\r?\n/).map((line) => {
+                      const separator = line.indexOf(':');
+                      return separator > 0 ? { name: line.slice(0, separator).trim(), value: line.slice(separator + 1).trim() } : null;
+                    }).filter((header): header is Header => Boolean(header?.name)),
+                  }, 'Response headers saved')}>Save headers</Button>
+                </div>
+              </section>
+
+              <p className="rounded-xl border border-border bg-surface-2/40 p-3 text-[11px] leading-relaxed text-muted">
+                BPanel serves sites with nginx, so Apache <code className="text-[10px]">.htaccess</code> files are not executed. These rules are the safe per-site equivalent; they are validated by the node agent and cannot affect another website or the panel itself.
+              </p>
+            </div>
+          )}
 
           {query.data && tab === 'php' && (
             <div className="space-y-4">

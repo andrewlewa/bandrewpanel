@@ -16,6 +16,7 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  FolderUp,
   HardDrive,
   Home,
   Loader2,
@@ -63,6 +64,68 @@ function iconFor(file: FileEntry) {
   return <File className="h-4 w-4 text-muted" />;
 }
 
+type UploadItem = { file: File; relativePath: string };
+
+type DropEntry = {
+  isFile: boolean;
+  isDirectory: boolean;
+  name: string;
+  file?: (ok: (file: File) => void, fail: (error: unknown) => void) => void;
+  createReader?: () => { readEntries: (ok: (entries: DropEntry[]) => void, fail: (error: unknown) => void) => void };
+};
+
+function safeUploadPath(value: string): string {
+  return value
+    .split(/[\\/]+/)
+    .map((part) => part.trim())
+    .filter((part) => part && part !== '.' && part !== '..')
+    .join('/');
+}
+
+function filesToUploadItems(files: FileList | null, preserveRelativePath = false): UploadItem[] {
+  if (!files) return [];
+  return Array.from(files)
+    .map((file) => ({
+      file,
+      relativePath: safeUploadPath(preserveRelativePath ? (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name : file.name),
+    }))
+    .filter((item) => item.relativePath.length > 0);
+}
+
+async function readEntryFile(entry: DropEntry): Promise<File> {
+  return new Promise((resolve, reject) => {
+    if (!entry.file) {
+      reject(new Error(`Could not read ${entry.name}`));
+      return;
+    }
+    entry.file(resolve, reject);
+  });
+}
+
+async function readDirectory(reader: { readEntries: (ok: (entries: DropEntry[]) => void, fail: (error: unknown) => void) => void }): Promise<DropEntry[]> {
+  const all: DropEntry[] = [];
+  for (;;) {
+    const batch = await new Promise<DropEntry[]>((resolve, reject) => reader.readEntries(resolve, reject));
+    if (!batch.length) return all;
+    all.push(...batch);
+  }
+}
+
+async function entriesToUploadItems(entries: DropEntry[], prefix = ''): Promise<UploadItem[]> {
+  const items: UploadItem[] = [];
+  for (const entry of entries) {
+    const segment = safeUploadPath(entry.name);
+    if (!segment) continue;
+    if (entry.isDirectory && entry.createReader) {
+      items.push(...await entriesToUploadItems(await readDirectory(entry.createReader()), `${prefix}${segment}/`));
+    } else if (entry.isFile) {
+      items.push({ file: await readEntryFile(entry), relativePath: `${prefix}${segment}` });
+    }
+  }
+  return items;
+}
+
+
 export function FilesPage() {
   const queryClient = useQueryClient();
   const { accountId, selected } = useSelectedAccount();
@@ -85,6 +148,10 @@ export function FilesPage() {
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const uploadRef = useRef<HTMLInputElement>(null);
+  const folderUploadRef = useRef<HTMLInputElement>(null);
+  const dragDepth = useRef(0);
+  const [dragActive, setDragActive] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
 
   const listing = useQuery({
     queryKey: ['files', accountId, path, hidden],
@@ -147,6 +214,9 @@ export function FilesPage() {
       setSearchOpen(false);
       return;
     }
+    if (file.name === '.htaccess') {
+      toast.info('nginx does not execute .htaccess in BPanel. Use Website settings → Access & headers for safe per-site rules.');
+    }
     try {
       const data = await api<{ content: string; path: string }>('/files/read', { query: { account_id: accountId, path: file.path } });
       setEditor({ entry: file, content: data.content });
@@ -170,14 +240,15 @@ export function FilesPage() {
     }
   };
 
-  const doUpload = async (files: FileList | null) => {
-    if (!files?.length) return;
+  const uploadItems = async (items: UploadItem[]) => {
+    if (!items.length) return;
     setBusy(true);
+    setUploadProgress({ done: 0, total: items.length });
     try {
-      for (const file of Array.from(files)) {
+      for (const [index, item] of items.entries()) {
         const form = new FormData();
-        form.append('file', file);
-        const target = path ? `${path}/${file.name}` : file.name;
+        form.append('file', item.file, item.file.name);
+        const target = path ? `${path}/${item.relativePath}` : item.relativePath;
         const res = await fetch(`/api/v1/files/upload?account_id=${encodeURIComponent(accountId)}&path=${encodeURIComponent(target)}&overwrite=1`, {
           method: 'POST',
           credentials: 'include',
@@ -185,16 +256,46 @@ export function FilesPage() {
           body: form,
         });
         const payload = await res.json().catch(() => null);
-        if (!res.ok || !payload?.ok) throw new Error(payload?.error?.message ?? 'Upload failed');
+        if (!res.ok || !payload?.ok) throw new Error(payload?.error?.message ?? `Upload failed for ${item.relativePath}`);
+        setUploadProgress({ done: index + 1, total: items.length });
       }
-      toast.success(`${files.length} file${files.length === 1 ? '' : 's'} uploaded`);
+      toast.success(`${items.length} file${items.length === 1 ? '' : 's'} uploaded`);
       await refresh();
     } catch (err) {
       toast.error(apiErrorMessage(err));
     } finally {
       setBusy(false);
+      setUploadProgress(null);
       if (uploadRef.current) uploadRef.current.value = '';
+      if (folderUploadRef.current) folderUploadRef.current.value = '';
     }
+  };
+
+  const doUpload = async (files: FileList | null) => {
+    await uploadItems(filesToUploadItems(files));
+  };
+
+  const doFolderUpload = async (files: FileList | null) => {
+    await uploadItems(filesToUploadItems(files, true));
+  };
+
+  const handleDrop = async (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepth.current = 0;
+    setDragActive(false);
+    const items = Array.from(event.dataTransfer.items ?? [])
+      .map((item) => item.webkitGetAsEntry?.() as DropEntry | null)
+      .filter((entry): entry is DropEntry => Boolean(entry));
+    if (items.length) {
+      try {
+        await uploadItems(await entriesToUploadItems(items));
+      } catch (err) {
+        toast.error(apiErrorMessage(err));
+      }
+      return;
+    }
+    await uploadItems(filesToUploadItems(event.dataTransfer.files));
   };
 
   const createFolder = async () => {
@@ -337,7 +438,33 @@ export function FilesPage() {
   };
 
   return (
-    <>
+    <div
+      className="relative"
+      onDragEnter={(event) => {
+        event.preventDefault();
+        dragDepth.current += 1;
+        setDragActive(true);
+      }}
+      onDragOver={(event) => {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+      }}
+      onDragLeave={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        dragDepth.current = 0;
+        setDragActive(false);
+      }}
+      onDrop={(event) => void handleDrop(event)}
+    >
+      {dragActive && (
+        <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center rounded-2xl border-2 border-dashed border-primary bg-background/85 p-6 backdrop-blur-sm">
+          <div className="text-center">
+            <FolderUp className="mx-auto mb-3 h-8 w-8 text-primary" />
+            <p className="text-sm font-medium">Drop files or folders to upload</p>
+            <p className="mt-1 text-xs text-muted">They will be added to {path || 'the account home'}.</p>
+          </div>
+        </div>
+      )}
       <PageHeader
         title="File manager"
         description={selected ? `Managing ${selected.domain} · ${selected.username}` : 'Browse and edit account files.'}
@@ -347,7 +474,16 @@ export function FilesPage() {
             <Button variant={selectMode ? 'secondary' : 'ghost'} icon={<CheckSquare className="h-4 w-4" />} onClick={() => setSelectMode((value) => !value)}>{selectMode ? 'Cancel select' : 'Select'}</Button>
             <Button variant="secondary" icon={<Trash2 className="h-4 w-4" />} onClick={() => setTrashOpen(true)}>Trash</Button>
             <input ref={uploadRef} type="file" multiple className="hidden" onChange={(e) => void doUpload(e.target.files)} />
-            <Button icon={<Upload className="h-4 w-4" />} loading={busy} onClick={() => uploadRef.current?.click()}>Upload</Button>
+            <input
+              ref={folderUploadRef}
+              type="file"
+              multiple
+              className="hidden"
+              {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
+              onChange={(e) => void doFolderUpload(e.target.files)}
+            />
+            <Button variant="secondary" icon={<FolderUp className="h-4 w-4" />} loading={busy && Boolean(uploadProgress)} onClick={() => folderUploadRef.current?.click()}>Folder</Button>
+            <Button icon={<Upload className="h-4 w-4" />} loading={busy && Boolean(uploadProgress)} onClick={() => uploadRef.current?.click()}>{uploadProgress ? `Uploading ${uploadProgress.done}/${uploadProgress.total}` : 'Upload'}</Button>
           </>
         }
       />
@@ -496,6 +632,6 @@ export function FilesPage() {
           )) : <div className="py-10 text-center text-sm text-muted"><Trash2 className="mx-auto mb-2 h-6 w-6 opacity-40" />Trash is empty.</div>}
         </div>
       </Modal>
-    </>
+    </div>
   );
 }

@@ -286,7 +286,7 @@ function RecordModal({ open, onOpenChange, zoneId, record, onSaved }: { open: bo
     MX: 'Mail server hostname',
     TXT: 'Text value, for example v=spf1 a mx ~all',
     NS: 'Nameserver hostname',
-    PTR: 'Target hostname',
+    PTR: 'Reverse DNS target hostname (requires a delegated reverse zone)',
   }[form.type] ?? 'Record target';
 
   return (
@@ -328,6 +328,11 @@ function RecordModal({ open, onOpenChange, zoneId, record, onSaved }: { open: bo
         ) : (
           <>
             <Field label="Content" hint={contentHint} required><Input value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="font-mono text-[12px]" /></Field>
+            {form.type === 'PTR' && (
+              <p className="rounded-lg border border-warning/25 bg-warning-soft px-3 py-2 text-[11px] text-warning">
+                PTR records only resolve inside a reverse zone delegated by the owner of the IP block. BPanel cannot create reverse DNS for an IP range you do not control; ask your VPS/ISP to delegate it or set the PTR for you.
+              </p>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="TTL (seconds)"><Input type="number" min={60} max={604800} value={form.ttl} onChange={(e) => setForm({ ...form, ttl: e.target.value })} /></Field>
               <Field label="Priority" hint="Used by MX records."><Input type="number" min={0} max={65535} value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} disabled={form.type !== 'MX'} /></Field>

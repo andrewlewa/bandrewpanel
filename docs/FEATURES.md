@@ -17,7 +17,8 @@ BPanel deliberately avoids copying third-party product names. Optional ecosystem
 | Files | FTP accounts/connections, anonymous FTP, Web Disk (WebDAV) | Node | vsftpd managed; WebDAV not bundled |
 | Files | backup/backup wizard/restore | Yes | files/full archives, restore from panel |
 | Domains | add domain/subdomain/alias, primary domain, document roots | Yes | nginx vhost + DNS zone |
-| Domains | redirects, wildcard subdomains, domain routing | Yes | per-domain redirect rules; wildcard aliases supported |
+| Domains | redirects, wildcard subdomains, domain routing | Yes | per-domain redirect rules; wildcard aliases supported; safe access/header rules included |
+| Files | drag-and-drop, folder upload, bulk delete | Yes | authenticated, account-scoped, protected system folders |
 | Domains | DNS zone editor (A/AAAA/CNAME/MX/TXT/SRV/CAA/DMARC), DNSSEC | Yes | BIND validation, DNSSEC policy toggle |
 | Domains | propagation/lookup | Yes | resolver check endpoint |
 | Websites | deployment, hosting, PHP version, PHP INI | Yes | per-account PHP-FPM pool |

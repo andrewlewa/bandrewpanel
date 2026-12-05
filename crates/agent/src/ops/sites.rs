@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -815,6 +816,23 @@ pub struct ExtrasConfig {
     pub php_ini: BTreeMap<String, String>,
     #[serde(default)]
     pub force_https: bool,
+    #[serde(default)]
+    pub access: Option<AccessRule>,
+    #[serde(default)]
+    pub headers: Vec<HeaderRule>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AccessRule {
+    pub mode: String,
+    #[serde(default)]
+    pub addresses: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct HeaderRule {
+    pub name: String,
+    pub value: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -911,6 +929,43 @@ fn safe_mime(input: &str) -> Option<String> {
         return None;
     }
     Some(mime.to_string())
+}
+
+fn valid_access_address(input: &str) -> bool {
+    let value = input.trim();
+    if value.is_empty() || value.len() > 64 {
+        return false;
+    }
+    let (ip, prefix) = match value.split_once('/') {
+        Some((ip, prefix)) => (ip, Some(prefix)),
+        None => (value, None),
+    };
+    let Ok(ip) = ip.parse::<IpAddr>() else {
+        return false;
+    };
+    let max = if ip.is_ipv4() { 32u8 } else { 128u8 };
+    match prefix {
+        Some(prefix) => prefix.parse::<u8>().map(|n| n <= max).unwrap_or(false),
+        None => true,
+    }
+}
+
+fn safe_header_name(input: &str) -> bool {
+    let name = input.trim();
+    !name.is_empty()
+        && name.len() <= 64
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        && !matches!(
+            name.to_ascii_lowercase().as_str(),
+            "connection" | "content-length" | "host" | "transfer-encoding" | "upgrade"
+        )
+}
+
+fn safe_header_value(input: &str) -> Option<String> {
+    if input.len() > 500 || input.chars().any(|c| c.is_control()) {
+        return None;
+    }
+    Some(input.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
 pub async fn extras_sync(state: &AppState, params: Value) -> AgentResult<Value> {
@@ -1022,6 +1077,57 @@ pub async fn extras_sync(state: &AppState, params: Value) -> AgentResult<Value> 
             out.push_str(&format!(
                 "{loc} {{ auth_basic \"Restricted area\"; auth_basic_user_file {}; }}\n",
                 passwd.to_string_lossy()
+            ));
+        }
+    }
+
+    if let Some(access) = &cfg.access {
+        let allow = match access.mode.as_str() {
+            "allow" => true,
+            "deny" => false,
+            _ => {
+                return Err(AgentError::bad_request(
+                    "invalid_access_mode",
+                    "Access mode must be allow or deny",
+                ))
+            }
+        };
+        out.push_str("\n# IP access\n");
+        for address in access.addresses.iter().take(100) {
+            if !valid_access_address(address) {
+                return Err(AgentError::bad_request(
+                    "invalid_access_address",
+                    format!("Invalid IP address or CIDR: {address}"),
+                ));
+            }
+            out.push_str(&format!(
+                "{} {};\n",
+                if allow { "allow" } else { "deny" },
+                address.trim()
+            ));
+        }
+        out.push_str(if allow { "deny all;\n" } else { "allow all;\n" });
+    }
+
+    if !cfg.headers.is_empty() {
+        out.push_str("\n# Custom response headers\n");
+        for header in cfg.headers.iter().take(30) {
+            if !safe_header_name(&header.name) {
+                return Err(AgentError::bad_request(
+                    "invalid_header",
+                    format!("Header name is not allowed: {}", header.name),
+                ));
+            }
+            let value = safe_header_value(&header.value).ok_or_else(|| {
+                AgentError::bad_request(
+                    "invalid_header",
+                    format!("Header value is not allowed for {}", header.name),
+                )
+            })?;
+            out.push_str(&format!(
+                "add_header {} \"{}\" always;\n",
+                header.name.trim(),
+                value
             ));
         }
     }

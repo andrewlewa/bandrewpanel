@@ -17,9 +17,10 @@ Legend: **Tested**, **Implemented**, **Partial**, **Integration**, **Not yet**.
 | Files | image manager/converter/resizer | Not yet | ImageMagick integration not exposed |
 | Files | FTP accounts, FTP connections | Tested | vsftpd; anonymous FTP not enabled; SFTP uses public node IP and an SFTP-only shell wrapper |
 | Files | Web Disk / WebDAV | Not yet | no WebDAV server in the panel stack |
+| Files | file manager, drag-and-drop, folder upload, bulk delete | Tested | authenticated account scope; protected system folders |
 | Files | backup/restore | Tested | account archives, checksum, restore |
 | Domains | primary, addon/parked, subdomain, alias, docroot | Tested | nginx + DNS |
-| Domains | redirects, wildcard aliases, routing | Tested | |
+| Domains | redirects, wildcard aliases, routing | Tested | safe per-site access/header rules; no raw .htaccess execution |
 | Domains | DNS editor A/AAAA/CNAME/MX/TXT/SRV/CAA/DMARC, DNSSEC | Tested | BIND validation; type-aware fields including SRV priority/weight/port/target and CAA flags/tag/value |
 | Domains | DNS propagation/lookup | Tested | resolver query endpoint |
 | Domains | dynamic DNS | Not yet | |

@@ -45,6 +45,14 @@ const siteSettingsSchema = z.object({
   index_files: z.array(z.string().trim().min(1).max(64)).max(20).optional(),
   php_ini: z.record(z.string().max(64), z.string().max(120)).optional(),
   force_https: z.boolean().optional(),
+  access: z.object({
+    mode: z.enum(['allow', 'deny']),
+    addresses: z.array(z.string().trim().min(1).max(64)).max(100),
+  }).nullable().optional(),
+  headers: z.array(z.object({
+    name: z.string().trim().regex(/^[A-Za-z0-9-]{1,64}$/, 'Header name is invalid'),
+    value: z.string().max(500).refine((value) => !/[\r\n\0]/.test(value), 'Header value cannot contain control characters'),
+  })).max(30).optional(),
 });
 
 async function domainContext(req: Parameters<typeof resolveAccount>[0], id: string): Promise<DomainContext> {
@@ -82,6 +90,8 @@ async function syncDomainExtras(domain: DomainContext): Promise<unknown> {
     index_files: s.index_files ?? [],
     php_ini: s.php_ini ?? {},
     force_https: Boolean(s.force_https),
+    access: s.access ?? null,
+    headers: s.headers ?? [],
   };
   const node = await getAgentNode(domain.node_id);
   return agentCall(node, 'sites.extras.sync', { domain: domain.name, config }, { timeoutMs: 90_000 });
