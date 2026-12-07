@@ -346,7 +346,16 @@ export async function domainRoutes(app: FastifyInstance): Promise<void> {
     const body = z.object({ content: z.string().max(131_072) }).parse(req.body ?? {});
     const node = await getAgentNode(domain.node_id);
     const path = htaccessRelativePath(domain);
-    const data = await agentCall(node, 'files.write', { username: domain.username, path, content: body.content }, { timeoutMs: 60_000 });
+    let data: unknown;
+    try {
+      data = await agentCall(node, 'files.write', { username: domain.username, path, content: body.content }, { timeoutMs: 60_000 });
+    } catch (err) {
+      const details = (err as { details?: { code?: string }; message?: string }).details;
+      if (details?.code === 'invalid_htaccess') {
+        throw badRequest((err as Error).message.replace(/^.*?: /, ''));
+      }
+      throw err;
+    }
     await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'domain.htaccess_save', targetType: 'domain', targetId: domain.id, accountId: domain.account_id, nodeId: domain.node_id, metadata: { path, bytes: body.content.length } });
     return reply.send({ ok: true, data });
   });

@@ -125,6 +125,20 @@ and `php_value` at the document root are vhost-level; `Header`, `AddType`
 `php_value` are context-level. `SetEnv`/`SetEnvIf` have no equivalent and are
 rejected (never silently ignored, because apps rely on them for configuration).
 
+## Operational notes
+
+- `AuthUserFile`/`AuthGroupFile` are copied into
+  `/usr/local/lsws/conf/vhosts/<domain>/bpanel-auth-<n>` (0640, `root:www-data`)
+  when the plan is applied, because OpenLiteSpeed's workers run as `www-data`.
+  The account's own password file can stay private (`0600`/`0640`).
+- Files written outside the panel (a plugin, FTP, WP admin) are picked up by a
+  60-second scanner that recompiles only when a `.htaccess` mtime/size changed.
+- Removing the last `.htaccess` deletes the compiled fragment and the report, so
+  no stale rules keep running.
+- `PUT /api/v1/domains/:id/htaccess` validates through the same compiler and
+  returns `400 invalid_htaccess` with the offending line, instead of writing a
+  file that would later be rejected.
+
 ## Out of scope (documented, rejected)
 
 `mod_proxy`/`[P]`, CGI/SSI handlers, `mod_security`, `mod_rewrite` maps

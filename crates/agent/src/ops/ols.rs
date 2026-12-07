@@ -413,48 +413,68 @@ scriptHandler {{\n  add                     lsapi:{name} php\n}}\n",
             .as_deref()
             .and_then(proxy_backend)
             .is_some();
-    let mut context = if proxy_app {
-        String::from("context / {\n  type proxy\n  handler bpanel_app\n  addDefaultCharset off\n")
-    } else {
-        String::from("context / {\n  allowBrowse 1\n  location $DOC_ROOT/\n")
-    };
-    let mut access_block = String::new();
+    let mut extras_lines = String::new();
     if let Some(extras) = extras {
         if let Some(access) = &extras.access {
             let allow = access.mode == "allow";
-            access_block.push_str("  accessControl {\n");
+            extras_lines.push_str("  accessControl {\n");
             for address in access.addresses.iter().take(100) {
                 if valid_access_address(address) {
-                    access_block.push_str(&format!(
+                    extras_lines.push_str(&format!(
                         "    {} {}\n",
                         if allow { "allow" } else { "deny" },
                         address.trim()
                     ));
                 }
             }
-            access_block.push_str(if allow {
+            extras_lines.push_str(if allow {
                 "    deny all\n"
             } else {
                 "    allow all\n"
             });
-            access_block.push_str("  }\n");
+            extras_lines.push_str("  }\n");
         }
-    }
-    context.push_str(&access_block);
-    if let Some(extras) = extras {
         if !extras.headers.is_empty() {
-            context.push_str("  extraHeaders <<<END_extraHeaders\n");
+            extras_lines.push_str("  extraHeaders <<<END_extraHeaders\n");
             for header in extras.headers.iter().take(30) {
                 if safe_header_name(&header.name) && !header.value.contains(['\r', '\n', '\0']) {
-                    context.push_str(&format!("    {}: {}\n", header.name.trim(), header.value));
+                    extras_lines.push_str(&format!(
+                        "    {}: {}\n",
+                        header.name.trim(),
+                        header.value
+                    ));
                 }
             }
-            context.push_str("END_extraHeaders\n");
+            extras_lines.push_str("  END_extraHeaders\n");
         }
     }
-    context.push_str("}\n");
-    out.push_str(&context);
-    out.push_str(&htaccess_rest);
+
+    let root_marker = "context / {\n  allowBrowse 1\n  location $DOC_ROOT/\n";
+    let mut rendered_rest = htaccess_rest;
+    if !proxy_app && rendered_rest.contains(root_marker) {
+        // The compiled plan already owns the document-root context; merge the
+        // panel's access/header settings into it instead of emitting a
+        // duplicate context that OLS would resolve unpredictably.
+        if !extras_lines.is_empty() {
+            if let Some(position) = rendered_rest.find(root_marker) {
+                let insert = position + root_marker.len();
+                rendered_rest.insert_str(insert, &extras_lines);
+            }
+        }
+        out.push_str(&rendered_rest);
+    } else {
+        let mut context = if proxy_app {
+            String::from(
+                "context / {\n  type proxy\n  handler bpanel_app\n  addDefaultCharset off\n",
+            )
+        } else {
+            String::from("context / {\n  allowBrowse 1\n  location $DOC_ROOT/\n")
+        };
+        context.push_str(&extras_lines);
+        context.push_str("}\n");
+        out.push_str(&context);
+        out.push_str(&rendered_rest);
+    }
 
     if meta.ssl && site_cert(&meta.domain).exists() && site_key(&meta.domain).exists() {
         out.push_str(&format!(

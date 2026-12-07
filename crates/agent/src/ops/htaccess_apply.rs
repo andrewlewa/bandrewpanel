@@ -7,6 +7,7 @@
 //! the vhost. `autoLoadHtaccess` is always disabled so nothing is applied twice
 //! and nothing can be dropped without a diagnostic.
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -216,6 +217,53 @@ pub async fn stored_fragment(domain: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Copy every referenced password/group file into the vhost directory so the
+/// web server user can read it without making the account's own file world
+/// readable. The rendered fragment is rewritten to point at the copy.
+fn publish_auth_files(domain: &str, plan: &htaccess::SitePlan, mut fragment: String) -> String {
+    let dir = PathBuf::from("/usr/local/lsws/conf/vhosts").join(domain);
+    if std::fs::create_dir_all(&dir).is_err() {
+        return fragment;
+    }
+    let mut seen: Vec<String> = Vec::new();
+    let mut files: Vec<String> = Vec::new();
+    for config in &plan.directories {
+        let Some(auth) = &config.auth else { continue };
+        if auth.require.is_empty() {
+            continue;
+        }
+        if let Some(file) = &auth.user_file {
+            files.push(file.clone());
+        }
+        if let Some(file) = &auth.group_file {
+            files.push(file.clone());
+        }
+    }
+    for file in files {
+        if seen.iter().any(|item| item == &file) {
+            continue;
+        }
+        seen.push(file.clone());
+        let destination = dir.join(format!("bpanel-auth-{}", seen.len()));
+        let Ok(bytes) = std::fs::read(&file) else {
+            continue;
+        };
+        if std::fs::write(&destination, bytes).is_err() {
+            continue;
+        }
+        let _ = std::fs::set_permissions(&destination, std::fs::Permissions::from_mode(0o640));
+        let _ = std::process::Command::new("chown")
+            .arg("root:www-data")
+            .arg(&destination)
+            .status();
+        fragment = fragment.replace(
+            &format!("location {file}"),
+            &format!("location {}", destination.display()),
+        );
+    }
+    fragment
+}
+
 /// Compile a site and return the OLS fragment to embed in its vhost.
 ///
 /// On any compilation error the previous good fragment is returned unchanged,
@@ -223,6 +271,22 @@ pub async fn stored_fragment(domain: &str) -> String {
 pub async fn fragment_for(domain: &str, docroot: &str, home: &str, username: &str) -> String {
     let (files, paths, mut diagnostics) = discover(docroot);
     if files.is_empty() {
+        // Removing the last .htaccess must also remove the compiled fragment,
+        // otherwise the old rules would keep running from the stored copy.
+        let _ = tokio::fs::remove_file(fragment_path(domain)).await;
+        let report = SiteReport {
+            domain: domain.to_string(),
+            compiled_at: now(),
+            files: Vec::new(),
+            digest: digest(&paths),
+            applied: true,
+            diagnostics: Vec::new(),
+        };
+        if let Ok(text) = serde_json::to_vec_pretty(&report) {
+            util::write_atomic(&state_path(domain), &text, 0o644)
+                .await
+                .ok();
+        }
         return String::new();
     }
     let plan = htaccess::compile_site(&files, home);
@@ -233,10 +297,11 @@ pub async fn fragment_for(domain: &str, docroot: &str, home: &str, username: &st
     let rendered = htaccess::render(&plan);
     let (fragment, applied) = match rendered.as_ref() {
         Ok(text) if !diagnostics.iter().any(|d| d.severity == Severity::Error) => {
-            util::write_atomic(&fragment_path(domain), text.as_bytes(), 0o644)
+            let published = publish_auth_files(domain, &plan, text.clone());
+            util::write_atomic(&fragment_path(domain), published.as_bytes(), 0o644)
                 .await
                 .ok();
-            (text.to_string(), true)
+            (published, true)
         }
         Ok(_) | Err(_) => (
             tokio::fs::read_to_string(fragment_path(domain))
@@ -339,6 +404,11 @@ pub fn validate_write(
     };
     let (mut files, _paths, mut diagnostics) = discover(&docroot);
     files.retain(|file| Path::new(&file.path) != target);
+    // A broken file elsewhere must not block editing this one: it is reported
+    // by its own save, so leave it out of the validation set.
+    files.retain(|file| {
+        !htaccess::compile_with_home(std::slice::from_ref(file), &home).has_errors()
+    });
     files.push(SourceFile {
         path: target.to_string_lossy().to_string(),
         dir_uri: relative_uri(Path::new(&docroot), target),
@@ -415,9 +485,6 @@ pub async fn sync_changed(state: &crate::AppState) -> AgentResult<Vec<String>> {
             continue;
         }
         let (_, paths, _) = discover(docroot);
-        if paths.is_empty() {
-            continue;
-        }
         let current = digest(&paths);
         let previous = load_report(domain).await.map(|report| report.digest);
         if previous.as_deref() == Some(current.as_str()) {
