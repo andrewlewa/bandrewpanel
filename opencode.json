@@ -1,0 +1,5 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "quantlab/deepseek-v4.1-flash-1017",
+  "instructions": ["AGENTS.md"]
+}
