@@ -330,6 +330,15 @@ export async function domainRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
+  app.get<{ Params: { id: string } }>('/api/v1/domains/:id/htaccess/report', async (req, reply) => {
+    requireRole(req, 'admin', 'reseller', 'client');
+    const domain = await domainContext(req, req.params.id);
+    await resolveAccount(req, domain.account_id);
+    const node = await getAgentNode(domain.node_id);
+    const data = await agentCall(node, 'sites.htaccess.report', { domain: domain.name }, { timeoutMs: 30_000 });
+    return reply.send({ ok: true, data });
+  });
+
   app.put<{ Params: { id: string }; Body: { content: string } }>('/api/v1/domains/:id/htaccess', async (req, reply) => {
     const actor = requireRole(req, 'admin', 'reseller', 'client');
     const domain = await domainContext(req, req.params.id);

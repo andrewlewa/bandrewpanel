@@ -291,7 +291,7 @@ pub async fn write(state: &AppState, params: Value) -> AgentResult<Value> {
     if crate::ops::sites::htaccess_validation_required(state)
         && crate::ops::sites::is_htaccess_path(&target)
     {
-        crate::ops::sites::validate_htaccess(content)
+        crate::ops::htaccess_apply::validate_write(state, &username, &target, content)
             .map_err(|message| AgentError::bad_request("invalid_htaccess", message))?;
     }
     if target == home {
@@ -376,7 +376,7 @@ pub async fn rename(state: &AppState, params: Value) -> AgentResult<Value> {
         let text = std::str::from_utf8(&data).map_err(|_| {
             AgentError::bad_request("invalid_htaccess", "The .htaccess file must be UTF-8 text")
         })?;
-        crate::ops::sites::validate_htaccess(text)
+        crate::ops::htaccess_apply::validate_write(state, &username, &dst, text)
             .map_err(|message| AgentError::bad_request("invalid_htaccess", message))?;
     }
     tokio::fs::rename(&src, &dst)
@@ -417,7 +417,7 @@ pub async fn copy(state: &AppState, params: Value) -> AgentResult<Value> {
         let text = std::str::from_utf8(&data).map_err(|_| {
             AgentError::bad_request("invalid_htaccess", "The .htaccess file must be UTF-8 text")
         })?;
-        crate::ops::sites::validate_htaccess(text)
+        crate::ops::htaccess_apply::validate_write(state, &username, &dst, text)
             .map_err(|message| AgentError::bad_request("invalid_htaccess", message))?;
     }
     let src_clone = src.clone();
@@ -751,7 +751,7 @@ pub async fn upload(
         let text = std::str::from_utf8(&data).map_err(|_| {
             AgentError::bad_request("invalid_htaccess", "The .htaccess file must be UTF-8 text")
         })?;
-        crate::ops::sites::validate_htaccess(text)
+        crate::ops::htaccess_apply::validate_write(state, &username, &target, text)
             .map_err(|message| AgentError::bad_request("invalid_htaccess", message))?;
     }
     if let Some(parent) = target.parent() {

@@ -101,6 +101,19 @@ export function DomainSettingsModal({ domainId, domainName, open, onOpenChange }
     enabled: open && Boolean(domainId) && tab === 'htaccess',
   });
 
+  const htaccessReport = useQuery({
+    queryKey: ['domain-htaccess-report', domainId],
+    queryFn: () => api<{
+      applied: boolean;
+      compiled_at: string | null;
+      files: string[];
+      errors: number;
+      warnings: number;
+      diagnostics: { file: string; line: number; severity: string; message: string }[];
+    }>(`/domains/${domainId}/htaccess/report`),
+    enabled: open && Boolean(domainId) && tab === 'htaccess',
+  });
+
   useEffect(() => {
     if (!htaccess.data) return;
     setHtaccessText(htaccess.data.content);
@@ -337,7 +350,7 @@ export function DomainSettingsModal({ domainId, domainName, open, onOpenChange }
               <section className="rounded-xl border border-border p-4">
                 <div className="flex items-center gap-2"><Lock className="h-4 w-4 text-primary" /><p className="text-[13px] font-medium">.htaccess rewrite rules</p></div>
                 <p className="mt-1 text-[11px] leading-relaxed text-muted">
-                  nginx is the public edge; this file is read by the isolated OpenLiteSpeed process for this website. Only safe Apache directives are accepted: RewriteEngine, RewriteBase, RewriteCond, RewriteRule, Options (safe flags), DirectoryIndex, ErrorDocument, AddType, AddEncoding, AddDefaultCharset, DefaultLanguage, LanguagePriority, ForceType, RemoveHandler, RemoveType and Header. PHP handlers, proxy flags and Apache sections are rejected.
+                  The file is compiled into native OpenLiteSpeed configuration for this website only: rewrites, headers, expires, error documents, directory indexes, basic authentication, IP access rules, MIME types and per-directory <code className="text-[10px]">php_value</code> settings. Directives that cannot be applied safely (proxy flags, handler/CGI changes, SetEnvIf, mod_security, <code className="text-[10px]">&lt;Files&gt;</code> access rules) are rejected with a line number instead of being silently ignored.
                 </p>
                 <Textarea className="mt-3 h-[42vh] resize-y font-mono text-[12px]" value={htaccessText} onChange={(e) => setHtaccessText(e.target.value)} spellCheck={false} placeholder={'RewriteEngine On\nRewriteCond %{REQUEST_FILENAME} !-f\nRewriteRule ^ index.php [L]'} />
                 <div className="mt-3 flex items-center justify-between">
@@ -345,6 +358,33 @@ export function DomainSettingsModal({ domainId, domainName, open, onOpenChange }
                   <Button size="sm" loading={htaccessBusy} onClick={() => void saveHtaccess()}>Save .htaccess</Button>
                 </div>
               </section>
+
+              {htaccessReport.data && (
+                <section className="rounded-xl border border-border p-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-primary" /><p className="text-[13px] font-medium">Compatibility report</p></div>
+                    <span className={htaccessReport.data.applied ? 'text-[11px] text-success' : 'text-[11px] text-warning'}>
+                      {htaccessReport.data.applied ? 'Applied' : 'Not applied'}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-muted">
+                    {htaccessReport.data.files.length} file(s) · {htaccessReport.data.errors} error(s) · {htaccessReport.data.warnings} warning(s)
+                    {htaccessReport.data.compiled_at ? ` · compiled ${new Date(htaccessReport.data.compiled_at).toLocaleString()}` : ''}
+                  </p>
+                  {htaccessReport.data.diagnostics.length > 0 && (
+                    <ul className="mt-2 max-h-48 space-y-1 overflow-auto text-[11px]">
+                      {htaccessReport.data.diagnostics.slice(0, 50).map((item, index) => (
+                        <li key={`${item.file}-${item.line}-${index}`} className={item.severity === 'error' ? 'text-danger' : 'text-warning'}>
+                          <span className="font-mono">{item.file.split('/').slice(-1)[0]}:{item.line}</span> {item.message}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="mt-3 flex justify-end">
+                    <Button size="sm" variant="secondary" onClick={() => void htaccessReport.refetch()}>Refresh report</Button>
+                  </div>
+                </section>
+              )}
             </div>
           )}
 

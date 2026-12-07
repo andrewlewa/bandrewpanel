@@ -465,7 +465,9 @@ pub async fn refresh_htaccess(state: &AppState, target: &Path) -> AgentResult<()
         let Ok(meta) = serde_json::from_slice::<SiteMeta>(&raw) else {
             continue;
         };
-        if Path::new(&meta.docroot).join(".htaccess") == target {
+        if target.file_name().and_then(|name| name.to_str()) == Some(".htaccess")
+            && target.starts_with(Path::new(&meta.docroot))
+        {
             return write_vhost(state, &meta).await;
         }
     }

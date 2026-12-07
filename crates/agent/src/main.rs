@@ -138,6 +138,25 @@ async fn serve(config_path: Option<PathBuf>) -> Result<()> {
             tracing::warn!("could not initialize the nginx OpenLiteSpeed edge: {err}");
         }
     }
+    if use_ols {
+        // Plugins and uploads can write `.htaccess` without going through the
+        // panel, so poll the files and recompile when something changed.
+        let sync_state = state.clone();
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(std::time::Duration::from_secs(60));
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                ticker.tick().await;
+                match ops::htaccess_apply::sync_changed(&sync_state).await {
+                    Ok(changed) if !changed.is_empty() => {
+                        tracing::info!(count = changed.len(), "recompiled .htaccess plans");
+                    }
+                    Ok(_) => {}
+                    Err(err) => tracing::warn!("htaccess sync failed: {err}"),
+                }
+            }
+        });
+    }
 
     let app = Router::new()
         .route("/v1/op", post(op_handler))

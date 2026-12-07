@@ -250,26 +250,60 @@ fn index_line(meta: &OlsMeta) -> String {
     files.join(", ")
 }
 
-fn vhost_config(meta: &OlsMeta, extras: Option<&ExtrasConfig>) -> String {
+/// Split the compiler's rewrite block from the rest of the rendered fragment.
+///
+/// The compiler owns the rule text; the vhost owns the block so panel rules
+/// (force-HTTPS, redirects, front controller) can run in a single ordered rule
+/// list instead of two competing rewrite engines.
+fn take_rewrite_rules(fragment: &str) -> (String, String) {
+    let Some(start) = fragment.find("rewrite {") else {
+        return (String::new(), fragment.to_string());
+    };
+    let Some(marker) = fragment[start..].find("rules <<<END_BPANEL_RULES") else {
+        return (String::new(), fragment.to_string());
+    };
+    let body_start = start + marker + "rules <<<END_BPANEL_RULES".len();
+    let Some(end) = fragment[body_start..].find("END_BPANEL_RULES") else {
+        return (String::new(), fragment.to_string());
+    };
+    let body_end = body_start + end;
+    let rules = fragment[body_start..body_end]
+        .trim_matches('\n')
+        .to_string();
+    let after = &fragment[body_end + "END_BPANEL_RULES".len()..];
+    let Some(close) = after.find('}') else {
+        return (String::new(), fragment.to_string());
+    };
+    let rest = format!("{}{}", &fragment[..start], &after[close + 1..]);
+    (rules, rest)
+}
+
+fn vhost_config(meta: &OlsMeta, extras: Option<&ExtrasConfig>, htaccess: &str) -> String {
+    let home = if meta.home.is_empty() {
+        format!("/home/{}", meta.username)
+    } else {
+        meta.home.clone()
+    };
+    let (htaccess_rules, htaccess_rest) = take_rewrite_rules(htaccess);
     let mut out = format!(
         "# Managed by BPanel — OpenLiteSpeed vhost for {domain}\n\
 docRoot                   {docroot}\n\
 vhDomain                  {domain}\n\
 vhAliases                 {aliases}\n\
 enableGzip                1\n\
-index {{\n  useServer               0\n  indexFiles              {index}\n}}\n\
 errorlog {home}/logs/{domain}.ols.error.log {{\n  useServer               0\n  logLevel                ERROR\n  rollingSize            10M\n}}\n\
 accesslog {home}/logs/{domain}.ols.access.log {{\n  useServer               0\n  logFormat              %h %l %u %t \\\"%r\\\" %>s %b\n  keepDays                30\n  compressArchive         0\n}}\n",
         domain = meta.domain,
         docroot = meta.docroot,
         aliases = meta.aliases.join(", "),
-        index = index_line(meta),
-        home = if meta.home.is_empty() {
-            format!("/home/{}", meta.username)
-        } else {
-            meta.home.clone()
-        },
+        home = home,
     );
+    if !htaccess_rest.contains("index {") {
+        out.push_str(&format!(
+            "index {{\n  useServer               0\n  indexFiles              {}\n}}\n",
+            index_line(meta)
+        ));
+    }
 
     if meta.kind == "proxy" {
         if let Some(target) = &meta.proxy_target {
@@ -323,9 +357,6 @@ scriptHandler {{\n  add                     lsapi:{name} php\n}}\n",
     }
 
     let mut rules = String::new();
-    if meta.kind == "php" {
-        rules.push_str("RewriteEngine On\n");
-    }
     if meta.force_https && meta.ssl && site_cert(&meta.domain).exists() {
         rules.push_str("RewriteCond %{HTTPS} !=on\nRewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]\n");
     }
@@ -338,18 +369,6 @@ scriptHandler {{\n  add                     lsapi:{name} php\n}}\n",
             rules.push_str(&format!("RewriteRule ^ {target} [R={code},L]\n"));
         }
     }
-    let proxy_app = meta.kind == "proxy"
-        && meta
-            .proxy_target
-            .as_deref()
-            .and_then(proxy_backend)
-            .is_some();
-    let mut context = if proxy_app {
-        String::from("context / {\n  type proxy\n  handler bpanel_app\n  addDefaultCharset off\n")
-    } else {
-        String::from("context / {\n  allowBrowse 1\n  location $DOC_ROOT/\n")
-    };
-    let mut access_block = String::new();
     if let Some(extras) = extras {
         for rule in extras.redirects.iter().take(100) {
             let code = if [301u16, 302, 307, 308].contains(&rule.code) {
@@ -364,6 +383,43 @@ scriptHandler {{\n  add                     lsapi:{name} php\n}}\n",
                 code
             ));
         }
+    }
+
+    let mut all_rules = String::new();
+    if !rules.trim().is_empty() || !htaccess_rules.trim().is_empty() {
+        all_rules.push_str("RewriteEngine On\n");
+        for line in rules.lines().chain(htaccess_rules.lines()) {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("RewriteEngine On") {
+                continue;
+            }
+            all_rules.push_str(trimmed);
+            all_rules.push('\n');
+        }
+    }
+    if !all_rules.is_empty() {
+        out.push_str("\nrewrite {\n  enable 1\n  autoLoadHtaccess 0\n  rules <<<END_rules\n");
+        for line in all_rules.lines() {
+            out.push_str(&format!("      {line}\n"));
+        }
+        out.push_str("END_rules\n}\n");
+    } else {
+        out.push_str("\nrewrite {\n  enable 1\n  autoLoadHtaccess 0\n}\n");
+    }
+
+    let proxy_app = meta.kind == "proxy"
+        && meta
+            .proxy_target
+            .as_deref()
+            .and_then(proxy_backend)
+            .is_some();
+    let mut context = if proxy_app {
+        String::from("context / {\n  type proxy\n  handler bpanel_app\n  addDefaultCharset off\n")
+    } else {
+        String::from("context / {\n  allowBrowse 1\n  location $DOC_ROOT/\n")
+    };
+    let mut access_block = String::new();
+    if let Some(extras) = extras {
         if let Some(access) = &extras.access {
             let allow = access.mode == "allow";
             access_block.push_str("  accessControl {\n");
@@ -384,17 +440,6 @@ scriptHandler {{\n  add                     lsapi:{name} php\n}}\n",
             access_block.push_str("  }\n");
         }
     }
-    if !rules.is_empty() {
-        context.push_str(
-            "  rewrite {\n    enable 1\n    autoLoadHtaccess 1\n    rules <<<END_rules\n",
-        );
-        for line in rules.lines() {
-            context.push_str(&format!("      {line}\n"));
-        }
-        context.push_str("END_rules\n  }\n");
-    } else {
-        context.push_str("  rewrite {\n    enable 1\n    autoLoadHtaccess 1\n  }\n");
-    }
     context.push_str(&access_block);
     if let Some(extras) = extras {
         if !extras.headers.is_empty() {
@@ -408,8 +453,8 @@ scriptHandler {{\n  add                     lsapi:{name} php\n}}\n",
         }
     }
     context.push_str("}\n");
-    out.push_str("\nrewrite {\n  enable 1\n  autoLoadHtaccess 1\n}\n");
     out.push_str(&context);
+    out.push_str(&htaccess_rest);
 
     if meta.ssl && site_cert(&meta.domain).exists() && site_key(&meta.domain).exists() {
         out.push_str(&format!(
@@ -562,9 +607,10 @@ async fn write_global(state: &AppState) -> AgentResult<()> {
             .await
             .map_err(util::friendly_io)?;
         let extras = extras_for(state, &meta.domain).await;
+        let htaccess = crate::ops::htaccess_apply::stored_fragment(&meta.domain).await;
         util::write_atomic(
             &dir.join("vhconf.conf"),
-            vhost_config(meta, extras.as_ref()).as_bytes(),
+            vhost_config(meta, extras.as_ref(), &htaccess).as_bytes(),
             0o644,
         )
         .await?;
@@ -671,6 +717,21 @@ pub async fn ensure_default(state: &AppState) -> AgentResult<()> {
     write_global(state).await
 }
 
+/// Compile the site's `.htaccess` files into an OLS fragment. Proxy sites do
+/// not serve files through OLS, so they are skipped.
+async fn compiled_htaccess(state: &AppState, meta: &OlsMeta) -> String {
+    if meta.kind == "proxy" || meta.docroot.is_empty() {
+        return String::new();
+    }
+    let home = if meta.home.is_empty() {
+        format!("/home/{}", meta.username)
+    } else {
+        meta.home.clone()
+    };
+    crate::ops::htaccess_apply::fragment_for(&meta.domain, &meta.docroot, &home, &meta.username)
+        .await
+}
+
 pub async fn write_site_value(state: &AppState, value: Value) -> AgentResult<()> {
     let meta: OlsMeta = serde_json::from_value(value)
         .map_err(|_| AgentError::internal("Site metadata is corrupt"))?;
@@ -679,9 +740,10 @@ pub async fn write_site_value(state: &AppState, value: Value) -> AgentResult<()>
         .await
         .map_err(util::friendly_io)?;
     let extras = extras_for(state, &meta.domain).await;
+    let htaccess = compiled_htaccess(state, &meta).await;
     util::write_atomic(
         &dir.join("vhconf.conf"),
-        vhost_config(&meta, extras.as_ref()).as_bytes(),
+        vhost_config(&meta, extras.as_ref(), &htaccess).as_bytes(),
         0o644,
     )
     .await?;
@@ -741,9 +803,10 @@ pub async fn extras_sync(state: &AppState, params: Value) -> AgentResult<Value> 
     tokio::fs::create_dir_all(&dir)
         .await
         .map_err(util::friendly_io)?;
+    let htaccess = compiled_htaccess(state, &meta).await;
     util::write_atomic(
         &dir.join("vhconf.conf"),
-        vhost_config(&meta, Some(&cfg)).as_bytes(),
+        vhost_config(&meta, Some(&cfg), &htaccess).as_bytes(),
         0o644,
     )
     .await?;

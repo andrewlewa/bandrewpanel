@@ -15,6 +15,8 @@ pub mod files;
 pub mod firewall;
 pub mod ftp;
 pub mod git;
+pub mod htaccess;
+pub mod htaccess_apply;
 pub mod mail;
 pub mod ols;
 pub mod sites;
@@ -96,6 +98,7 @@ pub async fn dispatch(state: &AppState, op: &str, params: Value) -> AgentResult<
         "sites.unsuspend" => sites::unsuspend(state, params).await,
         "sites.php_version" => sites::php_version(state, params).await,
         "sites.extras.sync" => sites::extras_sync(state, params).await,
+        "sites.htaccess.report" => htaccess_apply::report_op(state, params).await,
         "sites.list" => sites::list(state).await,
         "ssl.install" => sites::ssl_install(state, params).await,
         "ssl.selfsigned" => sites::ssl_selfsigned(state, params).await,
