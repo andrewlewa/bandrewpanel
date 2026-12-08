@@ -496,24 +496,27 @@ install_agent_binary() {
 
 # The first migration needs the environment; the API also applies migrations on boot.
 run_migrations() {
-  runuser -u bpanel -- env HOME="$DATA_DIR" PATH="$PATH" bash -lc "cd '$APP_DIR' && node apps/api/dist/scripts/migrate.js"
+  ( set -a; . "$ENV_FILE"; set +a; cd "$APP_DIR" && node apps/api/dist/scripts/migrate.js )
 }
 
 # both mode: register the local node and capture its one-time secret without
 # echoing it.
 install_local_node() {
-  NODE_JSON="$(runuser -u bpanel -- env HOME="$DATA_DIR" PATH="$PATH" \
+  NODE_JSON="$( set -a; . "$ENV_FILE"; set +a
+    cd "$APP_DIR"
     BPANEL_NODE_NAME="node-local" BPANEL_NODE_HOSTNAME="$(hostname -f 2>/dev/null || hostname)" \
     BPANEL_NODE_ADDRESS="127.0.0.1" BPANEL_NODE_PORT="8443" \
     BPANEL_NODE_ROLES="web,mail,dns,db,backup" \
-    bash -lc "cd '$APP_DIR' && node apps/api/dist/scripts/create-node.js")"
+    node apps/api/dist/scripts/create-node.js )"
   NODE_ID="$(jq -r '.id' <<<"$NODE_JSON")"
   NODE_SECRET="$(jq -r '.secret // empty' <<<"$NODE_JSON")"
   if [[ -z "$NODE_SECRET" && ! -f "$AGENT_FILE" ]]; then
-    NODE_JSON="$(runuser -u bpanel -- env HOME="$DATA_DIR" PATH="$PATH" BPANEL_NODE_ROTATE_SECRET=1 \
+    NODE_JSON="$( set -a; . "$ENV_FILE"; set +a
+      cd "$APP_DIR"
+      BPANEL_NODE_ROTATE_SECRET=1 \
       BPANEL_NODE_NAME="node-local" BPANEL_NODE_HOSTNAME="$(hostname -f 2>/dev/null || hostname)" \
       BPANEL_NODE_ADDRESS="127.0.0.1" BPANEL_NODE_PORT="8443" BPANEL_NODE_ROLES="web,mail,dns,db,backup" \
-      bash -lc "cd '$APP_DIR' && node apps/api/dist/scripts/create-node.js")"
+      node apps/api/dist/scripts/create-node.js )"
     NODE_SECRET="$(jq -r '.secret' <<<"$NODE_JSON")"
   fi
   if [[ ! -f "$AGENT_FILE" ]]; then
