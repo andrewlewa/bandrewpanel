@@ -39,7 +39,7 @@ run_mode() {
     BPANEL_ADMIN_EMAIL=admin@bandrewdb.eu.org \
     BPANEL_ALLOW_HTTP=1 \
     BPANEL_NODE_ID="mode-test-$mode" \
-    BPANEL_NODE_SECRET="test-secret-$mode" \
+    BPANEL_NODE_SECRET="mode-test-secret-0123456789abcdef" \
     BPANEL_PHP_VERSIONS=8.3 \
     BPANEL_INSTALL_WP_CLI=0 \
     BPANEL_MAIL_AV=0 \

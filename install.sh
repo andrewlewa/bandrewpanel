@@ -570,6 +570,7 @@ configure_agent_identity() {
       AGENT_SECRET_GENERATED=1
     fi
   fi
+  (( ${#node_secret} >= 24 )) || die "BPANEL_NODE_SECRET must be at least 24 characters (the agent rejects shorter secrets)."
 
   cat > "$AGENT_FILE" <<EOF
 node_id = "$node_id"
