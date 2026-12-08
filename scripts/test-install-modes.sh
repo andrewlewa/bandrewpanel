@@ -12,7 +12,11 @@ say() { echo "[test] $*" | tee -a "$LOG"; }
 verify_panel() {
   systemctl is-active --quiet bpanel-api || return 1
   for port in 7000 8080; do
-    code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "http://127.0.0.1:$port/healthz" || true)
+    for _ in $(seq 1 15); do
+      code=$(curl -s -o /dev/null -w '%{http_code}' -m 5 "http://127.0.0.1:$port/healthz" || true)
+      [[ "$code" == "200" ]] && break
+      sleep 2
+    done
     say "panel health :$port=$code"
     if [[ "$code" == "200" ]]; then return 0; fi
   done
@@ -20,10 +24,17 @@ verify_panel() {
 }
 
 verify_agent() {
-  systemctl is-active --quiet bpanel-agent || return 1
-  code=$(curl -s -o /dev/null -w '%{http_code}' -m 8 -X POST -d '{}' http://127.0.0.1:8443/v1/ping || true)
-  say "agent ping=$code (401 expected)"
-  [[ "$code" == "401" || "$code" == "400" ]]
+  for _ in $(seq 1 20); do
+    systemctl is-active --quiet bpanel-agent || { sleep 2; continue; }
+    code=$(curl -s -o /dev/null -w '%{http_code}' -m 5 -X POST -d '{}' http://127.0.0.1:8443/v1/ping || true)
+    if [[ "$code" == "401" || "$code" == "400" ]]; then
+      say "agent ping=$code (401 expected)"
+      return 0
+    fi
+    sleep 2
+  done
+  say "agent ping=$code (timeout waiting for readiness)"
+  return 1
 }
 
 run_mode() {
