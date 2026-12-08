@@ -404,6 +404,18 @@ ensure_user_and_dirs() {
 
 fetch_source() {
   log "Fetching source…"
+  if [[ -z "${BPANEL_SOURCE_DIR:-}" ]]; then
+    local self_dir
+    self_dir="$(cd "$(dirname "${BASH_SOURCE[0]:-}")" 2>/dev/null && pwd || true)"
+    if [[ -n "$self_dir" && -f "$self_dir/Cargo.toml" && -d "$self_dir/apps/api" ]]; then
+      BPANEL_SOURCE_DIR="$self_dir"
+      log "Using the local checkout at $self_dir"
+    fi
+  fi
+  if [[ -n "${BPANEL_SOURCE_DIR:-}" && "${BPANEL_SOURCE_DIR}" == "$APP_DIR" ]]; then
+    chown -R bpanel:bpanel "$APP_DIR"
+    return 0
+  fi
   if [[ -n "${BPANEL_SOURCE_DIR:-}" ]]; then
     [[ -d "$BPANEL_SOURCE_DIR" ]] || die "BPANEL_SOURCE_DIR is not a directory."
     install -d -o bpanel -g bpanel -m 0750 "$APP_DIR"
