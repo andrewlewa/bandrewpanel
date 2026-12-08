@@ -30,7 +30,7 @@ not a one-line patch.
 | Severity | Found | Fixed | Open |
 | --- | --- | --- | --- |
 | Critical | 9 | 9 | 0 |
-| High | 15 | 11 | 2 |
+| High | 16 | 13 | 2 |
 | Medium | 13 | 6 | 7 |
 | Low | 5 | 2 | 3 |
 
@@ -95,7 +95,8 @@ web server↔backend (nginx→OLS on loopback).
 | H-09 | A failed `.htaccess` plan left the site with no rules (fail-open) | deny-all context until a valid plan compiles |
 | H-10 | Audit hash could not be recomputed and rows were mutable | hashed payload stored (`0006_audit_immutable.sql`), verification recomputes `sha256(prev_hash + payload)`, UPDATE/DELETE blocked by trigger (verified: `ERROR: audit_logs is append-only`) |
 | H-12 | SSH allowed root password login (≈29k attempts observed) | ed25519 key installed and verified, `PermitRootLogin prohibit-password`, `PasswordAuthentication no`, `MaxAuthTries 3`; password login now returns `Permission denied (publickey)` |
-| H-13 | FTP sent credentials and data in clear text | `ssl_enable=YES`, forced TLS for login and data, verified `TLSv1.3 / TLS_AES_256_GCM_SHA384` on port 21 |
+| H-13 | FTP sent credentials and data in clear text | `ssl_enable=YES`, forced TLS for login and data, now with the Let's Encrypt cert for `mail.bandrewdb.eu.org`; verified subject + `Verify return code: 0` |
+| H-14 | Mail TLS used a self-signed `CN=bandrewcloud` certificate | issued a Let's Encrypt cert via DNS-01 (`mail.bandrewdb.eu.org`), wired into Postfix and Dovecot, renewal dry-run succeeds with a deploy hook |
 | H-11 | Tenants shared the `www-data` group and could read each other's web roots | removed all tenants from `www-data`; home `751`, `public_html` `<user>:www-data 750`, files `640`. Verified sites 200, PHP runs as the tenant, and cross-reads denied in all directions |
 
 ### Fixed — medium
