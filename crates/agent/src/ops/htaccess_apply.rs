@@ -217,14 +217,60 @@ pub async fn stored_fragment(domain: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Verify that a realm file is a regular file that really lives inside the
+/// account home. The compiler only sees strings, so symlinks are resolved here,
+/// where the agent runs as root and must not be tricked into reading `/etc`.
+fn check_auth_file(file: &str, home: &str) -> Result<String, String> {
+    let meta = std::fs::symlink_metadata(file)
+        .map_err(|_| format!("auth file '{file}' cannot be read"))?;
+    if meta.file_type().is_symlink() {
+        return Err(format!("auth file '{file}' must not be a symbolic link"));
+    }
+    if !meta.is_file() {
+        return Err(format!("auth file '{file}' must be a regular file"));
+    }
+    let home_real = std::fs::canonicalize(home)
+        .map_err(|_| "the account home directory cannot be resolved".to_string())?;
+    let real = std::fs::canonicalize(file)
+        .map_err(|_| format!("auth file '{file}' cannot be resolved"))?;
+    if !real.starts_with(&home_real) {
+        return Err(format!(
+            "auth file '{file}' resolves outside the account home"
+        ));
+    }
+    Ok(real.to_string_lossy().to_string())
+}
+
+fn auth_file_problem(plan: &htaccess::SitePlan, home: &str) -> Option<String> {
+    for config in &plan.directories {
+        let Some(auth) = &config.auth else { continue };
+        if auth.require.is_empty() {
+            continue;
+        }
+        for file in [&auth.user_file, &auth.group_file].into_iter().flatten() {
+            if let Err(message) = check_auth_file(file, home) {
+                return Some(message);
+            }
+        }
+    }
+    None
+}
+
 /// Copy every referenced password/group file into the vhost directory so the
 /// web server user can read it without making the account's own file world
 /// readable. The rendered fragment is rewritten to point at the copy.
-fn publish_auth_files(domain: &str, plan: &htaccess::SitePlan, mut fragment: String) -> String {
-    let dir = PathBuf::from("/usr/local/lsws/conf/vhosts").join(domain);
-    if std::fs::create_dir_all(&dir).is_err() {
-        return fragment;
+fn publish_auth_files(
+    domain: &str,
+    plan: &htaccess::SitePlan,
+    home: &str,
+    mut fragment: String,
+) -> Result<String, String> {
+    if let Some(message) = auth_file_problem(plan, home) {
+        return Err(message);
     }
+    let dir = PathBuf::from("/usr/local/lsws/conf/vhosts").join(domain);
+    std::fs::create_dir_all(&dir)
+        .map_err(|_| "the vhost directory cannot be created".to_string())?;
     let mut seen: Vec<String> = Vec::new();
     let mut files: Vec<String> = Vec::new();
     for config in &plan.directories {
@@ -244,13 +290,12 @@ fn publish_auth_files(domain: &str, plan: &htaccess::SitePlan, mut fragment: Str
             continue;
         }
         seen.push(file.clone());
+        let real = check_auth_file(&file, home)?;
         let destination = dir.join(format!("bpanel-auth-{}", seen.len()));
-        let Ok(bytes) = std::fs::read(&file) else {
-            continue;
-        };
-        if std::fs::write(&destination, bytes).is_err() {
-            continue;
-        }
+        let bytes =
+            std::fs::read(&real).map_err(|_| format!("auth file '{file}' cannot be read"))?;
+        std::fs::write(&destination, bytes)
+            .map_err(|_| "the auth file copy cannot be written".to_string())?;
         let _ = std::fs::set_permissions(&destination, std::fs::Permissions::from_mode(0o640));
         let _ = std::process::Command::new("chown")
             .arg("root:www-data")
@@ -261,7 +306,7 @@ fn publish_auth_files(domain: &str, plan: &htaccess::SitePlan, mut fragment: Str
             &format!("location {}", destination.display()),
         );
     }
-    fragment
+    Ok(fragment)
 }
 
 /// Compile a site and return the OLS fragment to embed in its vhost.
@@ -297,11 +342,28 @@ pub async fn fragment_for(domain: &str, docroot: &str, home: &str, username: &st
     let rendered = htaccess::render(&plan);
     let (fragment, applied) = match rendered.as_ref() {
         Ok(text) if !diagnostics.iter().any(|d| d.severity == Severity::Error) => {
-            let published = publish_auth_files(domain, &plan, text.clone());
-            util::write_atomic(&fragment_path(domain), published.as_bytes(), 0o644)
-                .await
-                .ok();
-            (published, true)
+            match publish_auth_files(domain, &plan, home, text.clone()) {
+                Ok(published) => {
+                    util::write_atomic(&fragment_path(domain), published.as_bytes(), 0o644)
+                        .await
+                        .ok();
+                    (published, true)
+                }
+                Err(message) => {
+                    diagnostics.push(Diagnostic {
+                        file: domain.to_string(),
+                        line: 0,
+                        severity: Severity::Error,
+                        message,
+                    });
+                    (
+                        tokio::fs::read_to_string(fragment_path(domain))
+                            .await
+                            .unwrap_or_default(),
+                        false,
+                    )
+                }
+            }
         }
         Ok(_) | Err(_) => (
             tokio::fs::read_to_string(fragment_path(domain))
@@ -426,6 +488,9 @@ pub fn validate_write(
             error.message
         ));
     }
+    if let Some(message) = auth_file_problem(&plan, &home) {
+        return Err(message);
+    }
     htaccess::render(&plan).map(|_| ())
 }
 
@@ -530,6 +595,31 @@ mod tests {
         std::fs::write(&file, "RewriteEngine On\nRewriteRule ^ x [L]\n").unwrap();
         let second = digest(std::slice::from_ref(&path));
         assert_ne!(first, second);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn auth_files_must_not_be_symlinks() {
+        let dir = std::env::temp_dir().join(format!("bpanel-auth-{}", std::process::id()));
+        let home = dir.join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let link = home.join(".htpasswd");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink("/etc/passwd", &link).unwrap();
+        let err = check_auth_file(link.to_str().unwrap(), home.to_str().unwrap())
+            .expect_err("symlink must be refused");
+        assert!(err.contains("symbolic link"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn regular_auth_files_inside_the_home_are_accepted() {
+        let dir = std::env::temp_dir().join(format!("bpanel-auth-ok-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(".htpasswd");
+        std::fs::write(&file, "user:hash\n").unwrap();
+        let real = check_auth_file(file.to_str().unwrap(), dir.to_str().unwrap()).expect("ok");
+        assert!(real.starts_with(dir.to_str().unwrap()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

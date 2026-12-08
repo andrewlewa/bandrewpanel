@@ -2290,6 +2290,18 @@ fn render_access_block(access: &[AccessRule]) -> Result<Option<String>, String> 
     )))
 }
 
+/// Context URIs are written verbatim into the vhost. Directory names are
+/// tenant-controlled, so anything that could terminate a block or inject a
+/// directive is refused instead of being escaped.
+fn valid_context_dir(dir: &str) -> bool {
+    dir.starts_with('/')
+        && dir.ends_with('/')
+        && dir.len() <= 255
+        && dir.chars().all(|c| {
+            !c.is_control() && !matches!(c, '{' | '}' | '"' | '\\' | '<' | '>' | '|' | ';')
+        })
+}
+
 fn context_location(dir: &str) -> String {
     if dir == "/" {
         "$DOC_ROOT/".to_string()
@@ -2450,6 +2462,12 @@ pub fn render(plan: &SitePlan) -> Result<String, String> {
 
     // Directory contexts.
     for config in &plan.directories {
+        if !valid_context_dir(&config.directory) {
+            return Err(format!(
+                "directory '{}' contains characters that cannot be used in a web-server context",
+                config.directory
+            ));
+        }
         let mut body = String::new();
         if let Some(auth) = &config.auth {
             if !auth.require.is_empty() {
@@ -2508,6 +2526,12 @@ pub fn render(plan: &SitePlan) -> Result<String, String> {
 
     // AddType / AddEncoding / AddCharset as regex contexts.
     for config in &plan.directories {
+        if !valid_context_dir(&config.directory) {
+            return Err(format!(
+                "directory '{}' contains characters that cannot be used in a web-server context",
+                config.directory
+            ));
+        }
         let base = if config.directory == "/" {
             "^/.*".to_string()
         } else {
@@ -2972,5 +2996,24 @@ RewriteRule ^post/(.*)$ index.php?p=$1 [L,QSA]
         let rendered = render_ok(&[root("Header set X-Test ok\nRequire all granted\n")]);
         assert!(!rendered.contains('\r'));
         assert!(!rendered.contains("\n\n\n"));
+    }
+
+    #[test]
+    fn directory_names_cannot_inject_context_syntax() {
+        let evil = SourceFile {
+            path: "/home/alice/public_html/x}/.htaccess".into(),
+            dir_uri: "/x}/".into(),
+            content: "Require all denied\n".into(),
+        };
+        let plan = compile_site(&[evil], HOME);
+        let err = render(&plan).expect_err("must refuse");
+        assert!(err.contains("cannot be used"));
+    }
+
+    #[test]
+    fn normal_directories_still_render() {
+        let plan = compile_site(&[source("/blog/", "Header set X-Test ok\n")], HOME);
+        let rendered = render(&plan).expect("render");
+        assert!(rendered.contains("context /blog/ {"));
     }
 }
