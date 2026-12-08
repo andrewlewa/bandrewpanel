@@ -96,8 +96,10 @@ export function generateRecoveryCodes(count = 10): { plain: string[]; hashed: st
   const plain: string[] = [];
   const hashed: string[] = [];
   for (let i = 0; i < count; i++) {
-    const raw = randomBytes(5).toString('hex');
-    const code = `${raw.slice(0, 5)}-${raw.slice(5, 10)}`.toUpperCase();
+    // 128 bits, not 40: a leaked users table must not allow offline enumeration
+    // of recovery codes.
+    const raw = randomBytes(16).toString('hex').toUpperCase();
+    const code = `${raw.slice(0, 8)}-${raw.slice(8, 16)}-${raw.slice(16, 24)}-${raw.slice(24, 32)}`;
     plain.push(code);
     hashed.push(sha256(code));
   }

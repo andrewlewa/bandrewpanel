@@ -812,6 +812,26 @@ pub async fn extras_sync(state: &AppState, params: Value) -> AgentResult<Value> 
     let cfg: ExtrasConfig = serde_json::from_value(cfg_value).map_err(|e| {
         AgentError::bad_request("invalid_config", format!("Invalid site settings: {e}"))
     })?;
+    // These values are rendered line-by-line into a root-owned OLS vhost:
+    // a newline here would inject arbitrary directives (proxy to loopback,
+    // disable access control, ...). Validate before anything is written.
+    for rule in &cfg.redirects {
+        let path_ok = rule.path.starts_with('/')
+            && rule.path.len() <= 512
+            && !rule.path.chars().any(|c| c.is_control() || c == ' ');
+        let target_ok = rule.target.len() <= 2048
+            && !rule.target.chars().any(|c| c.is_control())
+            && !rule.target.contains("END_")
+            && (rule.target.starts_with('/')
+                || rule.target.starts_with("http://")
+                || rule.target.starts_with("https://"));
+        if !path_ok || !target_ok {
+            return Err(AgentError::bad_request(
+                "invalid_redirect",
+                "Redirect path and target must be plain local paths or http(s) URLs",
+            ));
+        }
+    }
     tokio::fs::create_dir_all(OLS_EXTRA_ROOT)
         .await
         .map_err(util::friendly_io)?;

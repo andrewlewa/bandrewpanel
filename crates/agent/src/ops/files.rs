@@ -716,6 +716,7 @@ pub async fn extract(state: &AppState, params: Value) -> AgentResult<Value> {
                 "-C",
                 dest.to_string_lossy().as_ref(),
                 "--no-same-owner",
+                "--no-same-permissions",
             ],
         )
         .await?;

@@ -414,6 +414,7 @@ pub async fn unsuspend(state: &AppState, params: Value) -> AgentResult<Value> {
         .get("shell")
         .and_then(|v| v.as_str())
         .unwrap_or(SFTP_SHELL);
+    util::validate_shell(shell)?;
     let _ = util::run("usermod", ["-s", shell, username.as_str()]).await;
     let _ = std::fs::remove_file(state.config.state_dir.join("suspended").join(&username));
     Ok(json!({ "suspended": false, "username": username }))

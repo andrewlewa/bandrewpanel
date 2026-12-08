@@ -101,6 +101,50 @@ tenant and must be treated as compromised: rotating them requires decrypting and
 re-encrypting TOTP secrets, mailbox/database passwords and backup destinations
 with the new key, so it is a separate migration rather than a config edit.
 
+### Additional fixes from the third pass
+
+- **Backup set contained the keys to its own ciphertext** (critical):
+  `deploy/bpanel-backup.sh` archived `api.env` (ENCRYPTION_KEY, SESSION_SECRET)
+  and `agent.toml` (node secret) next to the encrypted DB dump. The script no
+  longer does this and the existing `config-*.tar.gz` archives were deleted from
+  the host. Treat the keys as compromised: rotating ENCRYPTION_KEY requires
+  re-encrypting TOTP seeds, mailbox/database passwords and backup destinations.
+- **OLS extras redirect injection** (high): `ols::extras_sync` rendered
+  tenant-supplied redirect paths/targets line-by-line into `vhconf.conf`, so a
+  newline could inject proxies or drop access control. Paths and targets are now
+  validated (local path or http(s), no control characters, no fragment
+  markers).
+- **`users.unsuspend` accepted an arbitrary shell** (medium): it now goes
+  through `validate_shell`, matching `users.create`.
+- **Tar extraction preserved setuid bits** (medium): extraction now passes
+  `--no-same-permissions` in addition to `--no-same-owner`.
+- **2FA recovery codes raised to 128 bits** (high): generation now uses
+  `randomBytes(16)` (four groups of 8 hex characters); existing codes remain
+  40-bit until regenerated.
+
+### Still open (highest first)
+
+- **All tenant PHP may run as shared `www-data`** (`setUIDMode 0` in
+  `httpd_config.conf`); combined with 750 `owner:www-data` web roots, tenants
+  can read each other's source and configs. Verified reads between demo,
+  bandrew, bandrew1 and bandrew6. Fixing this means per-vhost `setUIDMode 2`
+  plus per-account groups — a provisioning change, not a one-line patch.
+- **Two vhosts (aloksss…, Example) lack `open_basedir`.**
+- **Agent transport is plain HTTP** and the install snippet binds `0.0.0.0`;
+  decrypted mailbox/DB/S3 secrets cross it. Needs TLS or a private network.
+- **`/v1/upload` does not sign the destination headers**, so a signed body can be
+  retargeted by an on-path attacker.
+- **Audit log chain is not recomputable** and `audit_logs` is mutable by the
+  application role; add immutable columns, full-chain verification and a
+  WORM/SIEM sink.
+- **512 MB bodies are buffered before HMAC verification** (unauthenticated OOM).
+- `backup.remote_put` still accepts a lexically-checked source and an arbitrary
+  remote URL (SSRF/exfiltration).
+- `db.create`/`db.password` can target the `postgres`/`root` superuser roles and
+  pass passwords in argv.
+- SSH root+password, plaintext FTP, and mail TLS with a self-signed certificate
+  remain as documented above.
+
 ## Open findings
 
 ### High — SSH accepts root login with a password
