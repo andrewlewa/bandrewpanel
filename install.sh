@@ -227,8 +227,9 @@ install_php() {
     if [[ ! "$php_version" =~ ^[0-9]+\.[0-9]+$ ]]; then
       die "[BPanel] Invalid PHP version: $php_version (expected major.minor)."
     fi
-    if ! apt-cache show "php${php_version}-fpm" >/dev/null 2>&1; then
-      warn "PHP ${php_version} is not available from the configured package repositories; skipping."
+    php_candidate="$(apt-cache policy "php${php_version}-fpm" 2>/dev/null | awk '/Candidate:/{print $2; exit}')"
+    if [[ -z "$php_candidate" || "$php_candidate" == "(none)" ]]; then
+      warn "PHP ${php_version} is not installable from the configured package repositories; skipping."
       continue
     fi
     selected_php+=("$php_version")
