@@ -6,9 +6,13 @@ must only fail its own calls (each call already has its own timeout).
 
 ## Current state
 
-- `install.sh` binds the agent to `127.0.0.1:8443` over **plain HTTP**.
+- `install.sh` installs the agent over **plain HTTP**. It binds `127.0.0.1:8443`
+  in panel/both modes and `BPANEL_AGENT_BIND` in agent mode (a public or
+  WireGuard address when the panel runs elsewhere).
 - `install.sh` obtains a Let's Encrypt certificate only for the panel domain
-  (nginx), not for the agent listener.
+  (nginx), never for an agent listener.
+- The panel certificate is never reused for agent transport: each node gets its
+  own key/certificate or tunnel.
 - The API stores `scheme` per row in `nodes`, so mixed `http`/`https` nodes are
   already supported by the data model.
 - A TLS listener inside the Rust agent (`axum-server` 0.7 and 0.8) crashed with

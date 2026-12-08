@@ -73,8 +73,11 @@ ssh root@server \
 The installer provisions PostgreSQL, Redis, nginx, BIND, Postfix, Dovecot,
 MariaDB, PHP-FPM, the Rust agent and the control plane, then creates the first
 node and writes the admin password to `/root/.bpanel-credentials` (`0600`).
-See [`docs/INSTALL.md`](docs/INSTALL.md) for manual install, upgrades and node
-enrollment, and [`docs/PRODUCTION-READINESS.md`](docs/PRODUCTION-READINESS.md)
+Pass `--panel` or `--agent` (or set `BPANEL_MODE`) to install only one half on a
+separate host.
+See [`docs/INSTALL.md`](docs/INSTALL.md) for the install modes, manual install,
+upgrades and node enrollment, and
+[`docs/PRODUCTION-READINESS.md`](docs/PRODUCTION-READINESS.md)
 for the go-live checklist.
 
 If the repository is made public later, the raw one-line form is:
