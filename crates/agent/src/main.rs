@@ -229,15 +229,22 @@ async fn upload_handler(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Json<Value>, AgentError> {
-    auth::verify(&state, &headers, &body)?;
     let username = auth::header(&headers, "x-bpanel-username")?;
     let remote_encoded = auth::header(&headers, "x-bpanel-path")?;
+    let overwrite_header =
+        auth::header(&headers, "x-bpanel-overwrite").unwrap_or_else(|_| "0".into());
+    auth::verify_upload(
+        &state,
+        &headers,
+        &body,
+        &username,
+        &remote_encoded,
+        &overwrite_header,
+    )?;
     let remote_path = urlencoding::decode(&remote_encoded)
         .map(|c| c.to_string())
         .map_err(|_| AgentError::bad_request("invalid_path", "Path encoding is invalid"))?;
-    let overwrite = auth::header(&headers, "x-bpanel-overwrite")
-        .map(|v| v == "1")
-        .unwrap_or(false);
+    let overwrite = overwrite_header == "1";
     let data =
         ops::files::upload(&state, &username, &remote_path, body.to_vec(), overwrite).await?;
     Ok(Json(json!({ "ok": true, "data": data })))

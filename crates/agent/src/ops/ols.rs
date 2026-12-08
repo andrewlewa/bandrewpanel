@@ -170,6 +170,8 @@ fn php_ini_lines(meta: &OlsMeta) -> String {
         "date.timezone",
         "session.gc_maxlifetime",
         "session.cookie_httponly",
+        "session.cookie_samesite",
+        "session.cookie_httponly",
         "session.use_strict_mode",
         "opcache.enable",
         "opcache.memory_consumption",
@@ -189,6 +191,8 @@ fn php_ini_lines(meta: &OlsMeta) -> String {
     values.insert("upload_max_filesize".into(), "256M".into());
     values.insert("post_max_size".into(), "256M".into());
     values.insert("max_execution_time".into(), "300".into());
+    values.insert("session.cookie_httponly".into(), "1".into());
+    values.insert("session.cookie_samesite".into(), "Lax".into());
     for (key, value) in &meta.php_ini {
         if ALLOWED.contains(&key.as_str()) && safe_php_value(value) {
             values.insert(key.clone(), value.clone());

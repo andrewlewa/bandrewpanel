@@ -30,6 +30,33 @@ pub fn header(headers: &HeaderMap, name: &str) -> Result<String, AgentError> {
 }
 
 pub fn verify(state: &Arc<AppState>, headers: &HeaderMap, body: &[u8]) -> Result<(), AgentError> {
+    verify_with_extra(state, headers, body, None)
+}
+
+/// Verify an upload request, binding the destination headers to the signature so
+/// a captured signed body cannot be retargeted to another account or path.
+pub fn verify_upload(
+    state: &Arc<AppState>,
+    headers: &HeaderMap,
+    body: &[u8],
+    username: &str,
+    path: &str,
+    overwrite: &str,
+) -> Result<(), AgentError> {
+    verify_with_extra(
+        state,
+        headers,
+        body,
+        Some(&format!("{username}\n{path}\n{overwrite}")),
+    )
+}
+
+fn verify_with_extra(
+    state: &Arc<AppState>,
+    headers: &HeaderMap,
+    body: &[u8],
+    extra: Option<&str>,
+) -> Result<(), AgentError> {
     let node = header(headers, "x-bpanel-node")?;
     let timestamp = header(headers, "x-bpanel-timestamp")?;
     let nonce = header(headers, "x-bpanel-nonce")?;
@@ -65,7 +92,11 @@ pub fn verify(state: &Arc<AppState>, headers: &HeaderMap, body: &[u8]) -> Result
     }
 
     let body_hash = hex::encode(Sha256::digest(body));
-    let message = format!("{node}\n{timestamp}\n{nonce}\n{body_hash}");
+    let mut message = format!("{node}\n{timestamp}\n{nonce}\n{body_hash}");
+    if let Some(extra) = extra {
+        message.push('\n');
+        message.push_str(extra);
+    }
     let mut mac = HmacSha256::new_from_slice(state.config.secret.as_bytes())
         .map_err(|_| AgentError::internal("invalid signing key"))?;
     mac.update(message.as_bytes());

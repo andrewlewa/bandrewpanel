@@ -2,10 +2,12 @@
   "name": "bandrewpanel",
   "version": "1.0.0",
   "private": true,
-  "description": "BPanel — multi-node hosting control panel. Rust node agent + Node.js control plane.",
+  "description": "BPanel \u2014 multi-node hosting control panel. Rust node agent + Node.js control plane.",
   "license": "AGPL-3.0-only",
   "packageManager": "pnpm@12.15.0",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "concurrently -n api,web -c cyan,magenta \"pnpm --filter @bpanel/api dev\" \"pnpm --filter @bpanel/web dev\"",
     "postinstall": "pnpm --filter @bpanel/shared build",
@@ -22,5 +24,10 @@
   },
   "devDependencies": {
     "concurrently": "^9.2.1"
+  },
+  "pnpm": {
+    "overrides": {
+      "minimatch": ">=11.0.10"
+    }
   }
 }

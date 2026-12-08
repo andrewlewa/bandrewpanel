@@ -122,6 +122,17 @@ with the new key, so it is a separate migration rather than a config edit.
   `randomBytes(16)` (four groups of 8 hex characters); existing codes remain
   40-bit until regenerated.
 
+### Fifth pass: protocol and hardening fixes
+
+- **Upload destination is now signed** (`x-bpanel-username`, `x-bpanel-path`,
+  `x-bpanel-overwrite` are part of the HMAC canonical string on both the API and
+  the agent), so a captured signed body can no longer be retargeted. Verified
+  end to end through `POST /api/v1/files/upload`.
+- Generated PHP vhosts now default `session.cookie_httponly=1` and
+  `session.cookie_samesite=Lax` for every tenant site.
+- Added a pnpm override for `minimatch >= 11.0.10` (the only advisory reported
+  by `pnpm audit --prod`); the lockfile still needs a full install to drop it.
+
 ### Fourth pass: additional fixes
 
 - `backup.remote_put` now canonicalises the source and requires it to be a real

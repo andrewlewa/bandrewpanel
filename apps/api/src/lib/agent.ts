@@ -154,12 +154,13 @@ export async function probeNode(nodeId: string): Promise<{ ok: boolean; health?:
   }
 }
 
-function signedHeaders(node: AgentNode, body: string | Uint8Array): Record<string, string> {
+function signedHeaders(node: AgentNode, body: string | Uint8Array, extra = ''): Record<string, string> {
   const timestamp = Math.floor(Date.now() / 1000).toString();
   const nonce = randomBytes(16).toString('hex');
   const secret = decrypt(node.secret_enc!);
   const hash = createHash('sha256').update(body).digest('hex');
-  const signature = createHmac('sha256', secret).update(`${node.id}\n${timestamp}\n${nonce}\n${hash}`).digest('hex');
+  const message = `${node.id}\n${timestamp}\n${nonce}\n${hash}${extra ? `\n${extra}` : ''}`;
+  const signature = createHmac('sha256', secret).update(message).digest('hex');
   return {
     'x-bpanel-node': node.id,
     'x-bpanel-timestamp': timestamp,
@@ -170,15 +171,17 @@ function signedHeaders(node: AgentNode, body: string | Uint8Array): Record<strin
 }
 
 export async function agentUpload(node: AgentNode, username: string, remotePath: string, data: Buffer, overwrite = false): Promise<unknown> {
-  const headers = signedHeaders(node, data);
+  const encodedPath = encodeURIComponent(remotePath);
+  const overwriteFlag = overwrite ? '1' : '0';
+  const headers = signedHeaders(node, data, `${username}\n${encodedPath}\n${overwriteFlag}`);
   const res = await fetch(`${nodeBaseUrl(node)}/v1/upload`, {
     method: 'POST',
     headers: {
       ...headers,
       'content-type': 'application/octet-stream',
       'x-bpanel-username': username,
-      'x-bpanel-path': encodeURIComponent(remotePath),
-      'x-bpanel-overwrite': overwrite ? '1' : '0',
+      'x-bpanel-path': encodedPath,
+      'x-bpanel-overwrite': overwriteFlag,
     },
     body: new Uint8Array(data),
   });
