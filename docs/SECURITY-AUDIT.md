@@ -247,9 +247,11 @@ patch level) rather than injectable code paths.
 - 2FA/impersonation and password-reset edge cases were reviewed statically only.
 - No authenticated DAST of the panel UI was performed.
 - Login throttling was probed with four failed logins against random addresses
-  (all `401`, ~150 ms, no 429 yet — inside the 12/5 min budget). Whether
-  `trustProxy: true` can be abused by a forged `X-Forwarded-For` was not
-  verified end to end; nginx should overwrite that header on the panel vhost.
+  (all `401`, ~150 ms, no 429 yet — inside the 12/5 min budget). The
+  `trustProxy` concern is mitigated: the panel vhost overwrites
+  `X-Forwarded-For` with `$remote_addr`
+  (`/etc/nginx/sites-available/bpanel:22`), so a client cannot forge its IP for
+  the limiter.
 - Archive extraction (`files.extract`) relies on `tar`/`unzip` built-in path
   protection; no crafted zip-slip archive was tested.
 - Dependency advisories (`pnpm audit`, `cargo audit`) were not run in this pass.
