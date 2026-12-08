@@ -108,9 +108,11 @@ names; database superuser roles (`postgres`, `root`) modifiable; backup source
 
 ### Open — high
 
-1. **Agent transport is plain HTTP** and responses are unsigned; decrypted
-   mailbox/database/S3 secrets cross it. Needs TLS or a private network plus
-   response signing (protocol change across API and agent).
+1. **Agent transport is plain HTTP** on loopback and responses are unsigned.
+   Decision: TLS is **deferred and per-node**, not global — each node keeps its
+   own `scheme` and timeout, so a failed node cannot stall the others. The
+   attempted `axum-server` TLS listener crashed (`SIGSEGV`) and was reverted;
+   the agent stays HTTP until a per-node TLS listener is proven on a spare port.
 2. **512 MB bodies are buffered before HMAC verification** (unauthenticated OOM).
    Needs streaming with a signed body digest.
 3. **SFTP sessions are still unchrooted** (a tenant can browse the filesystem),
