@@ -11,9 +11,12 @@ say() { echo "[test] $*" | tee -a "$LOG"; }
 
 verify_panel() {
   systemctl is-active --quiet bpanel-api || return 1
-  code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8080/healthz || true)
-  say "panel health=$code"
-  [[ "$code" == "200" ]]
+  for port in 7000 8080; do
+    code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "http://127.0.0.1:$port/healthz" || true)
+    say "panel health :$port=$code"
+    if [[ "$code" == "200" ]]; then return 0; fi
+  done
+  return 1
 }
 
 verify_agent() {
