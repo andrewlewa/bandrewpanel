@@ -1,3 +1,4 @@
+use std::net::ToSocketAddrs;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
@@ -194,6 +195,56 @@ pub async fn download_path(
     Ok(path)
 }
 
+/// Reject loopback, private, link-local and metadata endpoints so rclone cannot
+/// be used as an SSRF primitive from a tenant backup job.
+fn endpoint_is_public(value: &str) -> bool {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.contains(' ') {
+        return false;
+    }
+    let without_scheme = trimmed.split("://").last().unwrap_or(trimmed);
+    let authority = without_scheme.split('/').next().unwrap_or("");
+    let host = if authority.starts_with('[') {
+        authority
+            .split(']')
+            .next()
+            .unwrap_or("")
+            .trim_start_matches('[')
+    } else {
+        authority
+            .rsplit_once(':')
+            .map(|(h, _)| h)
+            .unwrap_or(authority)
+    };
+    if host.is_empty() || host.eq_ignore_ascii_case("localhost") {
+        return false;
+    }
+    let Ok(addrs) = (host, 0).to_socket_addrs() else {
+        return false;
+    };
+    let mut any = false;
+    for addr in addrs {
+        any = true;
+        let ip = addr.ip();
+        if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() {
+            return false;
+        }
+        match ip {
+            std::net::IpAddr::V4(v4) => {
+                if v4.is_private() || v4.is_link_local() || v4.is_broadcast() {
+                    return false;
+                }
+            }
+            std::net::IpAddr::V6(v6) => {
+                if v6.is_unique_local() || v6.is_unicast_link_local() {
+                    return false;
+                }
+            }
+        }
+    }
+    any
+}
+
 pub async fn remote_put(state: &AppState, params: Value) -> AgentResult<Value> {
     util::require_root()?;
     if !util::command_exists("rclone") {
@@ -203,11 +254,32 @@ pub async fn remote_put(state: &AppState, params: Value) -> AgentResult<Value> {
     }
     let source = util::str_param(&params, "source")?;
     let source_path = PathBuf::from(&source);
-    if !source_path.exists() || !source_path.starts_with(&state.config.backup_dir) {
+    let backup_root = state
+        .config
+        .backup_dir
+        .canonicalize()
+        .unwrap_or_else(|_| state.config.backup_dir.clone());
+    let real_source = source_path
+        .canonicalize()
+        .map_err(|_| AgentError::bad_request("invalid_source", "Backup file cannot be resolved"))?;
+    if !real_source.is_file() || !real_source.starts_with(&backup_root) {
         return Err(AgentError::bad_request(
             "invalid_source",
             "Backup file must exist inside the backup directory",
         ));
+    }
+    // The resolved path is what rclone receives, so `..` cannot escape the
+    // backup root or hand it /etc/shadow.
+    let source = real_source.to_string_lossy().to_string();
+    for key in ["host", "url"] {
+        if let Some(value) = params.get(key).and_then(|v| v.as_str()) {
+            if !endpoint_is_public(value) {
+                return Err(AgentError::bad_request(
+                    "invalid_endpoint",
+                    "Backup destination must be a public host",
+                ));
+            }
+        }
     }
     let file_name = source_path
         .file_name()

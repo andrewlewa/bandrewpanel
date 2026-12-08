@@ -122,13 +122,32 @@ with the new key, so it is a separate migration rather than a config edit.
   `randomBytes(16)` (four groups of 8 hex characters); existing codes remain
   40-bit until regenerated.
 
+### Fourth pass: additional fixes
+
+- `backup.remote_put` now canonicalises the source and requires it to be a real
+  file inside the canonical backup root (no `..` escape), and it refuses
+  loopback/private/link-local/metadata endpoints for both `host` and `url`
+  (rclone SSRF/exfiltration).
+- Database role creation/password/delete refuse reserved system roles
+  (`postgres`, `root`, `mysql.*`, `mariadb.*`, `bpanel`, …).
+- fail2ban now runs five jails (`sshd`, `dovecot`, `postfix-sasl`, `vsftpd`,
+  `recidive`) instead of only SSH.
+- The node install snippet still binds `0.0.0.0` on purpose: BPanel is
+  multi-node, so the control plane must reach the agent remotely; the correct
+  control is TLS plus a firewall, which remains open (see below).
+
 ### Still open (highest first)
 
-- **All tenant PHP may run as shared `www-data`** (`setUIDMode 0` in
-  `httpd_config.conf`); combined with 750 `owner:www-data` web roots, tenants
-  can read each other's source and configs. Verified reads between demo,
-  bandrew, bandrew1 and bandrew6. Fixing this means per-vhost `setUIDMode 2`
-  plus per-account groups — a provisioning change, not a one-line patch.
+- **Tenant-to-tenant reads through the shared `www-data` group** (corrected):
+  PHP itself is already isolated per account — a live probe returned
+  `get_current_user() = bandrew` and `lsphp` runs as the tenant; `setUIDMode 0`
+  in `httpd_config.conf` belongs to the stock `Example` vhost only, every
+  generated vhost uses `setUIDMode 2`. The remaining gap is that every tenant
+  is a member of `www-data` and web roots are `750 owner:www-data`, so a tenant
+  with shell/SFTP can read other tenants' source and configs (verified between
+  demo, bandrew, bandrew1 and bandrew6). Fixing it needs per-site groups plus
+  `setfacl -m u:www-data:rX` for static serving, or a chrooted SFTP — a
+  provisioning migration, not a config toggle.
 - **Two vhosts (aloksss…, Example) lack `open_basedir`.**
 - **Agent transport is plain HTTP** and the install snippet binds `0.0.0.0`;
   decrypted mailbox/DB/S3 secrets cross it. Needs TLS or a private network.

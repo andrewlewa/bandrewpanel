@@ -100,12 +100,33 @@ fn mysql_ident(value: &str) -> AgentResult<String> {
     Ok(format!("`{ident}`"))
 }
 
+fn reserved_role(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "postgres"
+            | "root"
+            | "mysql"
+            | "mariadb"
+            | "admin"
+            | "mysql.sys"
+            | "mariadb.sys"
+            | "mysql.session"
+            | "replication"
+            | "bpanel"
+    )
+}
+
 pub async fn create(_state: &AppState, params: Value) -> AgentResult<Value> {
     util::require_root()?;
     let engine = engine(&params)?;
     require_engine(&engine)?;
     let name = util::str_param(&params, "name")?;
     let user = util::str_param(&params, "user")?;
+    if reserved_role(&user) {
+        return Err(AgentError::forbidden(
+            "System database roles cannot be modified through the panel",
+        ));
+    }
     let password = util::validate_db_password(&util::str_param(&params, "password")?)?;
     let db = util::quote_ident(&name)?;
     let role = util::quote_ident(&user)?;
@@ -157,6 +178,11 @@ pub async fn delete(_state: &AppState, params: Value) -> AgentResult<Value> {
     require_engine(&engine)?;
     let name = util::str_param(&params, "name")?;
     let user = util::str_param(&params, "user")?;
+    if reserved_role(&user) {
+        return Err(AgentError::forbidden(
+            "System database roles cannot be modified through the panel",
+        ));
+    }
     let db = util::quote_ident(&name)?;
     let role = util::quote_ident(&user)?;
     match engine.as_str() {
@@ -182,6 +208,11 @@ pub async fn password(_state: &AppState, params: Value) -> AgentResult<Value> {
     let engine = engine(&params)?;
     require_engine(&engine)?;
     let user = util::str_param(&params, "user")?;
+    if reserved_role(&user) {
+        return Err(AgentError::forbidden(
+            "System database roles cannot be modified through the panel",
+        ));
+    }
     let password = util::validate_db_password(&util::str_param(&params, "password")?)?;
     let role = util::quote_ident(&user)?;
     let pass = util::quote_literal(&password);
@@ -347,6 +378,11 @@ pub async fn user_create(_state: &AppState, params: Value) -> AgentResult<Value>
     require_engine(&engine)?;
     let database = util::str_param(&params, "database")?;
     let user = util::str_param(&params, "user")?;
+    if reserved_role(&user) {
+        return Err(AgentError::forbidden(
+            "System database roles cannot be modified through the panel",
+        ));
+    }
     let password = util::validate_db_password(&util::str_param(&params, "password")?)?;
     let level = params
         .get("privileges")
@@ -447,6 +483,11 @@ pub async fn user_delete(_state: &AppState, params: Value) -> AgentResult<Value>
     let engine = engine(&params)?;
     require_engine(&engine)?;
     let user = util::str_param(&params, "user")?;
+    if reserved_role(&user) {
+        return Err(AgentError::forbidden(
+            "System database roles cannot be modified through the panel",
+        ));
+    }
     let host = params
         .get("host")
         .and_then(|v| v.as_str())
@@ -496,6 +537,11 @@ pub async fn remote_add(_state: &AppState, params: Value) -> AgentResult<Value> 
     require_engine(&engine)?;
     let database = util::str_param(&params, "database")?;
     let user = util::str_param(&params, "user")?;
+    if reserved_role(&user) {
+        return Err(AgentError::forbidden(
+            "System database roles cannot be modified through the panel",
+        ));
+    }
     let host = util::str_param(&params, "host")?;
     // These values are written into pg_hba.conf one line per rule: a newline
     // would let a tenant add `host all all 0.0.0.0/0 trust`.
@@ -585,6 +631,11 @@ pub async fn remote_remove(_state: &AppState, params: Value) -> AgentResult<Valu
     require_engine(&engine)?;
     let database = util::str_param(&params, "database")?;
     let user = util::str_param(&params, "user")?;
+    if reserved_role(&user) {
+        return Err(AgentError::forbidden(
+            "System database roles cannot be modified through the panel",
+        ));
+    }
     let host = util::str_param(&params, "host")?;
     match engine.as_str() {
         "postgres" => {
