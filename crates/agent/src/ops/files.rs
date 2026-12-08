@@ -609,9 +609,18 @@ pub async fn compress(state: &AppState, params: Value) -> AgentResult<Value> {
         .to_string_lossy()
         .to_string();
     let (uid, gid) = util::uid_gid(&username)?;
+    // Archive members are passed as bare argv entries: a name starting with `-`
+    // would be parsed as a tar/zip option (for example
+    // `--checkpoint-action=exec=...`), which is root command execution.
+    if rels.iter().any(|rel| rel.starts_with('-')) {
+        return Err(AgentError::bad_request(
+            "invalid_path",
+            "Archive entries cannot start with '-'",
+        ));
+    }
     match format {
         "zip" => {
-            let mut args = vec!["-r".to_string(), dest_rel.clone()];
+            let mut args = vec!["-r".to_string(), dest_rel.clone(), "--".to_string()];
             args.extend(rels.clone());
             let out = util::run("zip", args).await?;
             if !out.status.success() {
@@ -627,6 +636,7 @@ pub async fn compress(state: &AppState, params: Value) -> AgentResult<Value> {
                 dest_rel.clone(),
                 "-C".to_string(),
                 home.to_string_lossy().to_string(),
+                "--".to_string(),
             ];
             args.extend(rels.clone());
             let out = util::run("tar", args).await?;

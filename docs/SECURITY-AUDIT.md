@@ -10,9 +10,9 @@ session at a time).
 
 | Severity | Open | Fixed during audit |
 | --- | --- | --- |
-| Critical | 0 | 1 (OLS WebAdmin exposure) |
-| High | 2 | 0 |
-| Medium | 5 | 1 (debug listener bypassing nginx) |
+| Critical | 0 | 2 (OLS WebAdmin exposure, tar option injection RCE) |
+| High | 2 | 1 (reseller account-claiming) |
+| Medium | 5 | 3 (debug listener, 2FA disable, stale fragment) |
 | Low | 3 | 0 |
 
 The application-level controls reviewed are in good shape: constant-time agent
@@ -43,6 +43,39 @@ patch level) rather than injectable code paths.
 - Fix: removed the `Test` listener (backup kept), config test clean, sites 200.
   The stock `Default` listener on `*:8088` (Example vhost) remains and is listed
   below as medium.
+
+### 3. Root command execution through tar option injection (critical)
+- Evidence: `crates/agent/src/ops/files.rs:624-639` built
+  `tar -czf <dest> -C <home> <names…>` from client-supplied names, and
+  `util::validate_rel_path` (`util.rs:219-248`) allows names starting with `-`.
+  A tenant could pass members named `--checkpoint=1` and
+  `--checkpoint-action=exec=<command>`; reproduced locally: the command ran.
+  Because the agent is root, this was unauthenticated-tenant → root RCE.
+- Fix: names starting with `-` are rejected, and `--` terminates option parsing
+  before the member list for both `tar` and `zip`; deployed and verified with the
+  same payload (rejected with `invalid_path`).
+
+### 4. A reseller could claim an unaffiliated customer (high)
+- Evidence: `apps/api/src/routes/accounts.ts:150` only rejected a different
+  non-null `reseller_id`; a client with `reseller_id = NULL` was linked to
+  whichever reseller typed the email, and `POST /accounts/:id/login-as` accepts
+  resellers, so they could take over that customer's panel identity.
+- Fix: a reseller may only attach an existing customer whose `reseller_id`
+  already equals theirs; anything else is `403`. Admins keep the ability to link
+  any client deliberately.
+
+### 5. 2FA could be disabled with the password alone (medium)
+- Evidence: `apps/api/src/routes/auth.ts:215` made `code` optional, so a stolen
+  session plus a known/reused password removed the second factor.
+- Fix: disabling now requires a valid TOTP code or an unused recovery code, and
+  consumes a recovery code when used.
+
+### 6. A deleted domain kept its compiled `.htaccess` plan (medium)
+- Evidence: `ols::delete` removed the vhost directory and extras but not
+  `/var/lib/bpanel/htaccess/<domain>.conf|json`; a later owner of the same name
+  whose own file failed to compile would inherit the previous tenant's denies,
+  redirects and realms.
+- Fix: deletion also removes the compiled fragment and report.
 
 ## Open findings
 
@@ -90,6 +123,26 @@ patch level) rather than injectable code paths.
 - Risk: known CVEs in services (nginx, OpenSSL, PHP, Dovecot, Postfix).
 - Remediation: staged `apt upgrade` during a maintenance window, then re-check
   the panel and a customer site.
+
+### Medium — Policy settings are stored but not enforced
+- Evidence: session length is hardcoded to 12 h/7 d (`lib/session.ts:75`),
+  lockout to 5 attempts/15 min (`routes/auth.ts:68`) and the password minimum to
+  12 characters (`lib/crypto.ts:117`), while `routes/settings.ts:12-16` exposes
+  `security.session_hours`, `security.max_login_attempts`,
+  `security.lockout_minutes` and `security.password_min_length` as editable.
+- Impact: an administrator who tightens a policy sees no effect, which is
+  misleading in a security product.
+- Remediation: read these keys where the values are used (or cache them), and
+  add a test that changes a setting and observes the enforcement.
+
+### Medium — Per-vhost config is written before the global config test
+- Evidence: `ols.rs` writes each `vhconf.conf` (around lines 631-636 and 764-767)
+  before `write_global` validates/rolls back `generated.conf`; a malformed
+  per-vhost file is not rolled back.
+- Impact: a bad plan can leave one vhost unloadable, making the next OLS restart
+  fail for every site.
+- Remediation: stage all vhost files, run the server config test, then swap and
+  restore the previous directory on failure.
 
 ### Medium — File-manager write is check-then-use (TOCTOU)
 - Evidence: `crates/agent/src/util.rs:310-345` canonicalises the parent and the
@@ -147,8 +200,10 @@ patch level) rather than injectable code paths.
 - Authorization: `resolveAccount()` enforces ownership; ID-based routes
   (backups, cron) load the row and call `resolveAccount(req, row.account_id)`
   before acting; admin-only routers check `requireRole(req,'admin')`.
-- API tokens: hashed at rest, prefix only in listings, revocable, scoped with
-  `requireScope`.
+- API tokens: hashed at rest, prefix only in listings, revocable, and scoped
+  centrally: `plugins/auth.ts:83-90` maps every path to a required scope and
+  rejects a token that lacks it (route handlers do not each need to call
+  `requireScope`).
 - `.htaccess` compiler: fails closed (unsupported directive = error, previous
   config kept), rejects proxy flags, handler changes, CRLF in headers, paths
   outside the home, symlinked auth files, and unsafe context directory names.
@@ -165,4 +220,6 @@ patch level) rather than injectable code paths.
   `backups.rs` deserve a second pass with live tests.
 - 2FA/impersonation and password-reset edge cases were reviewed statically only.
 - No authenticated DAST of the panel UI was performed.
+- Archive extraction (`files.extract`) relies on `tar`/`unzip` built-in path
+  protection; no crafted zip-slip archive was tested.
 - Dependency advisories (`pnpm audit`, `cargo audit`) were not run in this pass.

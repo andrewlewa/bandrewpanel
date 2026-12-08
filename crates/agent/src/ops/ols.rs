@@ -774,6 +774,12 @@ pub async fn delete(state: &AppState, domain: &str) -> AgentResult<Value> {
     let _ = tokio::fs::remove_dir_all(vhost_dir(domain)).await;
     let _ =
         tokio::fs::remove_file(PathBuf::from(OLS_EXTRA_ROOT).join(format!("{domain}.json"))).await;
+    // A deleted domain must not leave a compiled .htaccess fragment behind: a
+    // later owner of the same name would inherit its denies, redirects and
+    // realms if their own file failed to compile.
+    let state_dir = PathBuf::from("/var/lib/bpanel/htaccess");
+    let _ = tokio::fs::remove_file(state_dir.join(format!("{domain}.conf"))).await;
+    let _ = tokio::fs::remove_file(state_dir.join(format!("{domain}.json"))).await;
     write_global(state).await?;
     Ok(json!({ "deleted": true, "domain": domain }))
 }

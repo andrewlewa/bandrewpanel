@@ -147,7 +147,14 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
     if (userId) {
       const u = existingUser.rows[0]!;
       if (u.role === 'admin') throw conflict('That email belongs to an administrator');
-      if (actor.role === 'reseller' && u.role === 'client' && u.reseller_id && u.reseller_id !== actor.userId) throw forbidden('That customer belongs to another reseller');
+      if (actor.role === 'reseller') {
+        // A reseller may only attach an existing customer that already belongs
+        // to them. An unaffiliated client (reseller_id NULL) belongs to the
+        // platform, not to whichever reseller types the address first.
+        if (u.role !== 'client' || u.reseller_id !== actor.userId) {
+          throw forbidden('That customer belongs to another reseller');
+        }
+      }
     } else {
       const taken = await query('SELECT 1 FROM users WHERE username = $1', [body.username]);
       const username = taken.rowCount ? `${usernameForUser(body.username)}${randomBytes(2).toString('hex')}` : usernameForUser(body.username);

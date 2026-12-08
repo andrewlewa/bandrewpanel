@@ -212,11 +212,26 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.post<{ Body: { password: string; code?: string } }>('/api/v1/auth/2fa/disable', async (req, reply) => {
-    const body = z.object({ password: z.string().min(1).max(200), code: z.string().trim().max(10).optional() }).parse(req.body);
+    const body = z.object({ password: z.string().min(1).max(200), code: z.string().trim().min(6).max(20) }).parse(req.body);
     const user = await loadUser(req.auth!.userId);
     if (!(await verifyPassword(user.password_hash, body.password))) throw badRequest('Password is incorrect');
     if (!user.totp_enabled) throw badRequest('Two-factor authentication is not enabled');
-    if (body.code && user.totp_secret_enc && !verifyTotp(decryptTotp(user), body.code)) throw badRequest('That code is not valid');
+    // Disabling the second factor must itself be a second-factor operation;
+    // otherwise a stolen session plus the password is enough to remove it.
+    const code = body.code.replace(/\s/g, '').toUpperCase();
+    let valid = user.totp_secret_enc ? verifyTotp(decryptTotp(user), code) : false;
+    let usedRecovery: string | null = null;
+    if (!valid) {
+      const hash = sha256(code);
+      if (user.recovery_codes.includes(hash)) {
+        valid = true;
+        usedRecovery = hash;
+      }
+    }
+    if (!valid) throw badRequest('That code is not valid');
+    if (usedRecovery) {
+      await query('UPDATE users SET recovery_codes = array_remove(recovery_codes, $2) WHERE id = $1', [user.id, usedRecovery]);
+    }
     await query('UPDATE users SET totp_enabled = false, totp_secret_enc = NULL, recovery_codes = $2 WHERE id = $1', [user.id, []]);
     await revokeAllSessions(user.id, req.auth!.sessionId);
     await writeAudit({ actorId: user.id, actorIp: clientIp(req), action: 'auth.2fa_disabled', targetType: 'user', targetId: user.id });
