@@ -1,0 +1,168 @@
+# Security audit — BPanel (control plane, agent, host)
+
+Date: 2026-12-08. Scope: `apps/api`, `apps/web`, `crates/agent` (including the new
+`.htaccess` compiler), and the live dev node `95.135.92.247`. Method: manual code
+review, targeted greps, and read-only checks over SSH; no scanners against third
+parties. Concurrency for the live checks was capped (max 5 workers, one SSH
+session at a time).
+
+## Summary
+
+| Severity | Open | Fixed during audit |
+| --- | --- | --- |
+| Critical | 0 | 1 (OLS WebAdmin exposure) |
+| High | 2 | 0 |
+| Medium | 5 | 1 (debug listener bypassing nginx) |
+| Low | 3 | 0 |
+
+The application-level controls reviewed are in good shape: constant-time agent
+HMAC, no shell interpolation in the agent, hashed session/API tokens, CSRF
+double-submit on mutations, 2FA with hashed single-use recovery codes, CSP/HSTS
+on the panel, databases and Redis bound to loopback, and no secrets in the git
+history. The open risks are mostly operational (SSH, FTP, tenant file modes,
+patch level) rather than injectable code paths.
+
+## Fixed during the audit
+
+### 1. OpenLiteSpeed WebAdmin was reachable with `allow ALL`
+- Evidence: `/usr/local/lsws/admin/conf/admin_config.conf` had
+  `accessControl { allow ALL }` and `address *:7080`; the listener was bound on
+  `0.0.0.0`.
+- Risk: if the WebAdmin password were weak or default, an attacker would get
+  full control of the web server that serves every tenant site.
+- Fix: bound to `127.0.0.1:7080` and restricted `accessControl` to
+  `127.0.0.1, ::1` (backup kept next to the file). Verified: `ss` now shows
+  `127.0.0.1:7080`, local HTTPS returns 200, sites still return 200.
+
+### 2. Stray debug listener on `*:8088` bypassing nginx
+- Evidence: `/usr/local/lsws/conf/httpd_config.conf` contained
+  `listener Test { address *:8088; map dev3 dev3.bandrewstore.com }`, created
+  during earlier debugging.
+- Risk: direct plain-HTTP access to a tenant vhost, bypassing nginx TLS and the
+  security headers; firewall drift would expose it.
+- Fix: removed the `Test` listener (backup kept), config test clean, sites 200.
+  The stock `Default` listener on `*:8088` (Example vhost) remains and is listed
+  below as medium.
+
+## Open findings
+
+### High — SSH accepts root login with a password
+- Evidence: `sshd -T` → `permitrootlogin yes`, `passwordauthentication yes`,
+  `maxauthtries 6`; only the `sshd` jail is active in fail2ban.
+- Risk: internet-wide password guessing against root; a single success is total
+  compromise.
+- Remediation: install an SSH key, then set
+  `PermitRootLogin prohibit-password`, `PasswordAuthentication no`,
+  `MaxAuthTries 3`, and keep fail2ban. Do this from a second session to avoid
+  lockout.
+
+### High — FTP is plaintext
+- Evidence: `/etc/vsftpd.conf` has `ssl_enable=NO` on public `21/tcp`
+  (anonymous disabled, which is good).
+- Risk: account passwords and file contents travel in clear text.
+- Remediation: enable `ssl_enable=YES`, `force_local_logins_ssl=YES`,
+  `force_local_data_ssl=YES` with a valid certificate (the panel's per-domain
+  certs are not suitable — use the host certificate), or replace FTP with SFTP
+  only.
+
+### Medium — Cross-tenant static file exposure through a shared web-server user
+- Evidence: OLS workers run as `www-data` (`ps`), while `/home/bandrew` is `751`
+  and `/home/demo/public_html` is `755` (group `www-data`). PHP itself runs as
+  the account through LSAPI `setUIDMode 2`.
+- Risk: any local tenant with shell can traverse `/home/*` (`751`) and read
+  world-readable files in another tenant's web root (`755`), e.g. a `644`
+  `wp-config.php`; `www-data` can read every site's static files by design.
+- Remediation: enforce `chmod 750` (or `700`) on home directories and `750` on
+  web roots, owned `<user>:www-data`, and make new files `640` via a per-account
+  `umask 027`; or move static serving to per-vhost `setUID`/`chroot` mode.
+  Validate against OLS before rolling out.
+
+### Medium — `Default` OLS listener on `*:8088` (Example vhost)
+- Evidence: stock `listener Default { address *:8088; map Example * }` in
+  `httpd_config.conf`.
+- Risk: plain-HTTP listener outside nginx; currently only serves the Example
+  site, but it is unnecessary attack surface and confuses firewall reviews.
+- Remediation: bind to `127.0.0.1:8088` or delete the listener if the Example
+  vhost is not used.
+
+### Medium — 58 pending package updates
+- Evidence: `apt list --upgradable` → 58 packages; no reboot required.
+- Risk: known CVEs in services (nginx, OpenSSL, PHP, Dovecot, Postfix).
+- Remediation: staged `apt upgrade` during a maintenance window, then re-check
+  the panel and a customer site.
+
+### Medium — File-manager write is check-then-use (TOCTOU)
+- Evidence: `crates/agent/src/util.rs:310-345` canonicalises the parent and the
+  existing target, then returns the path; the actual `write_atomic`/`rename`
+  happens later as root.
+- Risk: a local tenant can swap a directory for a symlink between the check and
+  the write and make the agent write outside the home (requires a tight race and
+  local access).
+- Remediation: open the parent with `O_PATH|O_NOFOLLOW`, use `openat2` with
+  `RESOLVE_BENEATH`, or re-validate with `O_NOFOLLOW` immediately before the
+  write; alternatively run file operations as the account user.
+
+### Medium — Node agent runs as root with a broad sandbox
+- Evidence: `systemctl show bpanel-agent` → `User=root`, `NoNewPrivileges=no`,
+  `ReadWritePaths=/etc /home /var /run /root`.
+- Risk: the agent needs root for user/nginx/OLS operations, so a bug in any
+  privileged op is a host compromise.
+- Remediation: split low-risk ops into an unprivileged helper, add
+  `ProtectSystem=strict` with explicit `ReadWritePaths`, `ProtectKernelTunables`,
+  `RestrictSUIDSGID=yes`, `LockPersonality=yes`, and a seccomp profile; keep the
+  HMAC/op allow-list as the primary boundary.
+
+### Low — fail2ban protects only SSH
+- Evidence: `fail2ban-client status` → one jail (`sshd`).
+- Risk: password spraying against Dovecot/Postfix/FTP is unthrottled.
+- Remediation: enable `postfix`, `dovecot`, `vsftpd` jails and a recidive jail.
+
+### Low — OLS WebAdmin uses a self-signed certificate
+- Evidence: `admin/conf/webadmin.crt` is the installer default.
+- Risk: browser warnings encourage users to click through; now localhost-only,
+  so impact is small.
+- Remediation: keep it local-only (done) or replace with a trusted certificate
+  if remote administration is ever needed.
+
+### Low — UFW allows a wide passive-FTP range
+- Evidence: `40000:40100/tcp ALLOW Anywhere`.
+- Risk: unnecessary open ports, especially while FTP is plaintext.
+- Remediation: narrow the range in `vsftpd.conf` and UFW, or retire FTP.
+
+## Positive controls verified (not assumptions)
+
+- Agent RPC: HMAC-SHA256 compared with `subtle::ct_eq` (`auth.rs:69-74`); nonce
+  and timestamp checked; request body capped.
+- No shell interpolation: `util::run` uses `Command::new(program).args(...)`
+  (`util.rs:347-355`); the only intentional shell is the package-gated
+  `system.exec`, which runs via `runuser -u <account> -- bash -lc` with the cwd
+  canonicalised inside the home (`git.rs:384-443`).
+- Session: tokens and CSRF stored as SHA-256 hashes, cookie `HttpOnly; Secure;
+  SameSite=Lax`, idle timeout revokes the session, CSRF double-submit enforced on
+  mutating methods (`plugins/auth.ts:120-140`).
+- 2FA: TOTP secret encrypted, recovery codes hashed and removed on use, challenge
+  bound to the password hash, verify endpoint rate-limited 15/5 min.
+- Login: 12/5 min rate limit, 5 failures → 15 min lock, timing equalised with a
+  dummy hash (`routes/auth.ts:40-80`).
+- Authorization: `resolveAccount()` enforces ownership; ID-based routes
+  (backups, cron) load the row and call `resolveAccount(req, row.account_id)`
+  before acting; admin-only routers check `requireRole(req,'admin')`.
+- API tokens: hashed at rest, prefix only in listings, revocable, scoped with
+  `requireScope`.
+- `.htaccess` compiler: fails closed (unsupported directive = error, previous
+  config kept), rejects proxy flags, handler changes, CRLF in headers, paths
+  outside the home, symlinked auth files, and unsafe context directory names.
+- Web: panel ships CSP, HSTS, `X-Content-Type-Options`, `X-Frame-Options: DENY`;
+  template is not served from the filesystem; branding logo is validated by
+  magic bytes.
+- Host: PostgreSQL/MariaDB/Redis/agent bound to loopback; UFW active; no secrets
+  in the working tree or git history; `ENCRYPTION_KEY` required in production.
+
+## Not verified / follow-ups
+
+- Full Rust agent review of every op (delegated deep review was interrupted by a
+  provider concurrency limit); `databases.rs`, `mail.rs`, `dns.rs` and
+  `backups.rs` deserve a second pass with live tests.
+- 2FA/impersonation and password-reset edge cases were reviewed statically only.
+- No authenticated DAST of the panel UI was performed.
+- Dependency advisories (`pnpm audit`, `cargo audit`) were not run in this pass.
