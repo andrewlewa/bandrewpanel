@@ -215,6 +215,30 @@ with the new key, so it is a separate migration rather than a config edit.
 - Remediation: install the public host certificate for `mail.<domain>` and point
   Dovecot/Postfix at it, or pin the CA in managed clients.
 
+### Medium — Tenant PHP sessions have no `HttpOnly`/`SameSite`
+- Evidence: the LSAPI `php.ini` used by customer sites has
+  `session.cookie_httponly =` and `session.cookie_samesite =` (empty);
+  `expose_php`/`display_errors` are correctly Off.
+- Risk: every PHP application on the node inherits session cookies that
+  JavaScript can read (XSS → session theft) and that are sent on cross-site
+  requests, weakening CSRF defences of customer apps.
+- Remediation: set `session.cookie_httponly = 1` and
+  `session.cookie_samesite = Lax` in the node's LSAPI `php.ini` (panel-controlled,
+  not per-site), and cover it with a phpinfo check.
+
+### Low — Redis has no password
+- Evidence: `redis-cli CONFIG GET requirepass` returns empty; it listens on
+  `127.0.0.1:6379` with protected-mode on.
+- Risk: any local code execution (compromised tenant app, SSRF to localhost) can
+  read or poison the panel's cache/queues without a credential.
+- Remediation: set `requirepass` (or an ACL user) and use it in `REDIS_URL`.
+
+### Low — HSTS has no `preload` and there is no `Permissions-Policy`
+- Evidence: panel response has `strict-transport-security: max-age=31536000;
+  includeSubDomains` only; no `Permissions-Policy`.
+- Remediation: add `preload` after confirming every subdomain is HTTPS-only, and
+  `Permissions-Policy: camera=(), microphone=(), geolocation=()`.
+
 ### Low — fail2ban protects only SSH
 - Evidence: `fail2ban-client status` → one jail (`sshd`).
 - Risk: password spraying against Dovecot/Postfix/FTP is unthrottled.
