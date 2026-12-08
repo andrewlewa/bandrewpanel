@@ -454,8 +454,14 @@ fn copy_recursive(src: &Path, dst: &Path) -> AgentResult<()> {
 }
 
 fn chown_tree(path: &Path, uid: u32, gid: u32) {
+    // Never dereference symlinks: a tenant can plant `x -> /etc` in a copied or
+    // extracted tree, and chown(2) would otherwise hand them ownership of the
+    // target (root escalation).
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return;
+    };
     util::chown_best_effort(path, uid, gid);
-    if path.is_dir() {
+    if meta.file_type().is_dir() {
         if let Ok(rd) = std::fs::read_dir(path) {
             for e in rd.flatten() {
                 chown_tree(&e.path(), uid, gid);
@@ -881,6 +887,12 @@ pub async fn trash_restore(state: &AppState, params: Value) -> AgentResult<Value
         .as_str()
         .ok_or_else(|| AgentError::internal("Trash metadata is incomplete"))?;
     let name = meta["name"].as_str().unwrap_or("item");
+    if name.is_empty() || name.contains('/') || name == "." || name == ".." {
+        return Err(AgentError::bad_request(
+            "invalid_name",
+            "Trash metadata contains an unsafe payload name",
+        ));
+    }
     let src = dir.join(name);
     if !src.exists() {
         return Err(AgentError::not_found("Trash payload is missing"));

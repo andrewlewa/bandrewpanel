@@ -77,6 +77,30 @@ patch level) rather than injectable code paths.
   redirects and realms.
 - Fix: deletion also removes the compiled fragment and report.
 
+## Deep-review findings (second pass)
+
+A second, deeper pass over the agent and the live host found a cluster of
+privilege-escalation bugs that the first pass missed. All of the following were
+verified against the code or the host and fixed in this audit:
+
+| # | Finding | Severity | Fix |
+| --- | --- | --- | --- |
+| 1 | `chown_tree` recursed through symlinks, so `x -> /etc` let a tenant make the root agent chown `/etc` to themselves | critical | walks with `symlink_metadata`, never enters or chowns a symlink |
+| 2 | `apps.create` interpolated `app_root` into a systemd unit without rejecting newlines → injected `ExecStartPre=` runs as root | critical | control characters rejected, parent canonicalised inside the home |
+| 3 | `ftp.account.create` accepted `owner=root` / arbitrary uid, creating a uid-0 FTP login and `chown -R` on another home | critical | owner must be a real hosting account (uid/gid ≥ 1000) and the home must sit inside that owner's home |
+| 4 | `trash.restore` took the payload name from tenant-writable `meta.json`, so `../../etc/shadow` was renamed by root | critical | name must be a single safe component |
+| 5 | The production tree `/opt/bpanel` (including `.env` and the API JS) was owned by the hosting tenant `bandrew`; that tenant could read `SESSION_SECRET`/`ENCRYPTION_KEY` and rewrite what `bpanel-api` executes | critical | `root:root`, 755/644, `.env` 600; verified unreadable/unwritable as `bandrew` |
+| 6 | All mailboxes under `/var/vmail` were `0644/0755`, readable by any local account | high | `vmail:vmail`, 700/600; verified unreadable as `www-data` |
+| 7 | `db.remote.add` wrote `database`/`user` into `pg_hba.conf` unchecked → newline could add `host all all 0.0.0.0/0 trust` | high | identifiers restricted to `[A-Za-z0-9_.-]` |
+| 8 | `mail.domain.sync` wrote alias/catch-all values into Postfix maps without rejecting newlines | high | control characters and address metacharacters rejected |
+| 9 | A failed `.htaccess` plan with no last-good fragment left the site with *no* rules while `autoLoadHtaccess` is off (fail-open) | high | the site now gets a deny-all context until the file compiles |
+
+Session secret rotated after the ownership fix; every existing panel session was
+invalidated. `ENCRYPTION_KEY` and the database password were exposed to the same
+tenant and must be treated as compromised: rotating them requires decrypting and
+re-encrypting TOTP secrets, mailbox/database passwords and backup destinations
+with the new key, so it is a separate migration rather than a config edit.
+
 ## Open findings
 
 ### High — SSH accepts root login with a password

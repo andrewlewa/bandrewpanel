@@ -60,11 +60,29 @@ pub async fn create(state: &AppState, params: Value) -> AgentResult<Value> {
     validate_kind(&kind)?;
     let home = util::account_home(state, &username)?;
     let app_root_raw = util::str_param(&params, "app_root")?;
+    // The value is interpolated into a systemd unit, so a newline would inject
+    // ExecStart=/ExecStartPre= lines and run as root.
+    if app_root_raw.contains(['\n', '\r', '\0']) {
+        return Err(AgentError::bad_request(
+            "invalid_root",
+            "Application root contains invalid characters",
+        ));
+    }
     let app_root = PathBuf::from(&app_root_raw);
     if !app_root.is_absolute() || !app_root.starts_with(&home) {
         return Err(AgentError::bad_request(
             "invalid_root",
             "Application root must be inside the account home",
+        ));
+    }
+    let home_real = std::fs::canonicalize(&home)
+        .map_err(|_| AgentError::bad_request("invalid_root", "Account home cannot be resolved"))?;
+    let parent = app_root.parent().unwrap_or(&home);
+    let resolved = std::fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf());
+    if !resolved.starts_with(&home_real) {
+        return Err(AgentError::bad_request(
+            "invalid_root",
+            "Application root must resolve inside the account home",
         ));
     }
     let startup_file = params

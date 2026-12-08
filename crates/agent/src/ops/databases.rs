@@ -497,6 +497,21 @@ pub async fn remote_add(_state: &AppState, params: Value) -> AgentResult<Value> 
     let database = util::str_param(&params, "database")?;
     let user = util::str_param(&params, "user")?;
     let host = util::str_param(&params, "host")?;
+    // These values are written into pg_hba.conf one line per rule: a newline
+    // would let a tenant add `host all all 0.0.0.0/0 trust`.
+    let ident_ok = |value: &str| {
+        !value.is_empty()
+            && value.len() <= 64
+            && value
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+    };
+    if !ident_ok(&database) || !ident_ok(&user) {
+        return Err(AgentError::bad_request(
+            "invalid_identifier",
+            "Database and user names must be plain identifiers",
+        ));
+    }
     match engine.as_str() {
         "postgres" => {
             let ip: std::net::IpAddr = host.parse().map_err(|_| {

@@ -127,8 +127,35 @@ pub async fn create(state: &AppState, params: Value) -> AgentResult<Value> {
         .and_then(|v| v.as_str())
         .map(|s| s.to_string());
     let owner_ids = match owner.as_deref() {
-        Some(o) => Some(util::uid_gid(o)?),
-        None => None,
+        Some(o) => {
+            let ids = util::uid_gid(o)?;
+            // uid/gid 0 (or any system account) would give the FTP login root
+            // or service-level access over the whole filesystem.
+            if ids.0 < 1000 || ids.1 < 1000 {
+                return Err(AgentError::bad_request(
+                    "invalid_owner",
+                    "FTP owner must be a hosting account, not a system user",
+                ));
+            }
+            let owner_home = util::account_home(state, o)?;
+            if !home.starts_with(&owner_home) {
+                return Err(AgentError::bad_request(
+                    "invalid_home",
+                    "FTP home must stay inside the owner's home directory",
+                ));
+            }
+            Some(ids)
+        }
+        None => {
+            let expected = state.config.home_root.join(&username);
+            if home != expected {
+                return Err(AgentError::bad_request(
+                    "invalid_home",
+                    "FTP home must be the login's own home directory",
+                ));
+            }
+            None
+        }
     };
     let exists = std::fs::read_to_string("/etc/passwd")
         .map(|p| {

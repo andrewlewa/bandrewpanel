@@ -447,8 +447,10 @@ pub async fn domain_sync(state: &AppState, params: Value) -> AgentResult<Value> 
                 .to_ascii_lowercase();
             if source.is_empty()
                 || destination.is_empty()
-                || source.contains(' ')
-                || destination.contains(' ')
+                || source.chars().any(|c| c.is_control() || c == ' ')
+                || destination.chars().any(|c| c.is_control() || c == ' ')
+                || source.contains([':', '<', '>', '"'])
+                || destination.contains([':', '<', '>', '"'])
             {
                 return Err(AgentError::bad_request(
                     "invalid_alias",
@@ -471,6 +473,17 @@ pub async fn domain_sync(state: &AppState, params: Value) -> AgentResult<Value> 
         .and_then(|v| v.as_str())
         .map(|s| s.trim().to_ascii_lowercase())
         .filter(|s| !s.is_empty());
+    if let Some(target) = &catch_all {
+        // A newline here would inject additional Postfix alias/transport lines.
+        if target.chars().any(|c| c.is_control() || c == ' ')
+            || target.contains([':', '<', '>', '"'])
+        {
+            return Err(AgentError::bad_request(
+                "invalid_alias",
+                "Catch-all destination is not a valid address",
+            ));
+        }
+    }
     let routing = match params
         .get("routing")
         .and_then(|v| v.as_str())

@@ -365,12 +365,18 @@ pub async fn fragment_for(domain: &str, docroot: &str, home: &str, username: &st
                 }
             }
         }
-        Ok(_) | Err(_) => (
-            tokio::fs::read_to_string(fragment_path(domain))
+        Ok(_) | Err(_) => {
+            let previous = tokio::fs::read_to_string(fragment_path(domain))
                 .await
-                .unwrap_or_default(),
-            false,
-        ),
+                .unwrap_or_default();
+            if previous.trim().is_empty() {
+                // Fail closed: a broken .htaccess with no last-good plan must not
+                // leave the site serving files that the file was meant to hide.
+                ("context / {\n  allowBrowse 0\n}\n".to_string(), false)
+            } else {
+                (previous, false)
+            }
+        }
     };
 
     if !applied {
