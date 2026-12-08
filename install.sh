@@ -31,6 +31,7 @@
 #   BPANEL_INSTALL_WP_CLI  Set to 1 to install WP-CLI without prompting
 #   BPANEL_MAIL_AV=1       Install ClamAV mail scanning without prompting
 #   BPANEL_PHP_VERSIONS    Comma-separated PHP versions, for example 8.3,8.4
+#   BPANEL_PHP_REPO        Set to ondrej to make PHP 7.4-8.5 installable
 set -euo pipefail
 
 REPO_URL="${BPANEL_REPO_URL:-https://github.com/andrewlewa/bandrewpanel.git}"
@@ -192,10 +193,26 @@ install_base_packages() {
   apt-get install -y --no-install-recommends "${packages[@]}"
 }
 
+# Optional third-party PHP repository. The distro only ships one PHP version,
+# so BPANEL_PHP_REPO=ondrej is what makes 7.4 through 8.5 installable.
+ensure_php_repo() {
+  case "${BPANEL_PHP_REPO:-}" in
+    ""|none|distro) return 0 ;;
+    ondrej)
+      log "Adding the ondrej/php repository for all PHP versions…"
+      apt-get install -y --no-install-recommends software-properties-common ca-certificates gnupg >/dev/null
+      add-apt-repository -y ppa:ondrej/php >/dev/null
+      apt-get update -qq
+      ;;
+    *) die "BPANEL_PHP_REPO must be one of: none, ondrej." ;;
+  esac
+}
+
 # Choose the PHP versions to install. The panel detects the versions that are
 # actually present on each node and only offers those in the UI; this prompt
 # controls which versions the installer puts on the node.
 install_php() {
+  ensure_php_repo
   PHP_VERSIONS="${BPANEL_PHP_VERSIONS:-}"
   php_candidates=()
   if [[ -z "$PHP_VERSIONS" ]]; then
