@@ -11,8 +11,8 @@ session at a time).
 | Severity | Open | Fixed during audit |
 | --- | --- | --- |
 | Critical | 0 | 2 (OLS WebAdmin exposure, tar option injection RCE) |
-| High | 2 | 1 (reseller account-claiming) |
-| Medium | 5 | 3 (debug listener, 2FA disable, stale fragment) |
+| High | 3 | 1 (reseller account-claiming) |
+| Medium | 6 | 3 (debug listener, 2FA disable, stale fragment) |
 | Low | 3 | 0 |
 
 The application-level controls reviewed are in good shape: constant-time agent
@@ -83,7 +83,9 @@ patch level) rather than injectable code paths.
 - Evidence: `sshd -T` → `permitrootlogin yes`, `passwordauthentication yes`,
   `maxauthtries 6`; only the `sshd` jail is active in fail2ban.
 - Risk: internet-wide password guessing against root; a single success is total
-  compromise.
+  compromise. The host already logs roughly **29,000 failed SSH attempts**;
+  fail2ban has banned 115 addresses in total (0 currently), so the control is
+  working but the surface is heavily attacked.
 - Remediation: install an SSH key, then set
   `PermitRootLogin prohibit-password`, `PasswordAuthentication no`,
   `MaxAuthTries 3`, and keep fail2ban. Do this from a second session to avoid
@@ -97,6 +99,21 @@ patch level) rather than injectable code paths.
   `force_local_data_ssl=YES` with a valid certificate (the panel's per-domain
   certs are not suitable — use the host certificate), or replace FTP with SFTP
   only.
+
+### High — SFTP is not chrooted and every tenant shares the `www-data` group
+- Evidence: `/etc/ssh/sshd_config:124` uses the stock
+  `Subsystem sftp /usr/lib/openssh/sftp-server` with no `Match` block or
+  `ChrootDirectory`; the tenant shell wrapper `/usr/local/bin/bpanel-sftp` is
+  `exec /usr/lib/openssh/sftp-server`. `id bandrew1` → `groups=…,33(www-data)`.
+- Risk: a tenant with shell/SFTP can browse the whole filesystem with their own
+  uid and read any file their groups allow — including other tenants'
+  group-readable web roots, configs and backups. This is a direct cross-tenant
+  read path, not just a theoretical one.
+- Remediation: give each account its own group for its web root, stop adding
+  tenants to `www-data`, and serve static files through per-vhost `setUID` (or
+  ACLs) instead. If shell access stays, add a `Match Group` block with
+  `ChrootDirectory` (owned by root) and `ForceCommand internal-sftp`, or drop
+  SFTP for tenants entirely.
 
 ### Medium — Cross-tenant static file exposure through a shared web-server user
 - Evidence: OLS workers run as `www-data` (`ps`), while `/home/bandrew` is `751`
@@ -165,6 +182,15 @@ patch level) rather than injectable code paths.
   `RestrictSUIDSGID=yes`, `LockPersonality=yes`, and a seccomp profile; keep the
   HMAC/op allow-list as the primary boundary.
 
+### Medium — Mail TLS uses a self-signed `CN=bandrewcloud` certificate
+- Evidence: Dovecot `ssl_cert=/etc/dovecot/private/dovecot.pem` and Postfix
+  STARTTLS present a self-signed certificate (notBefore Dec 2026, notAfter
+  2036) instead of the host's public certificate.
+- Risk: mail clients cannot validate the server; users learn to click through
+  warnings, weakening IMAP/SMTP confidentiality.
+- Remediation: install the public host certificate for `mail.<domain>` and point
+  Dovecot/Postfix at it, or pin the CA in managed clients.
+
 ### Low — fail2ban protects only SSH
 - Evidence: `fail2ban-client status` → one jail (`sshd`).
 - Risk: password spraying against Dovecot/Postfix/FTP is unthrottled.
@@ -220,6 +246,10 @@ patch level) rather than injectable code paths.
   `backups.rs` deserve a second pass with live tests.
 - 2FA/impersonation and password-reset edge cases were reviewed statically only.
 - No authenticated DAST of the panel UI was performed.
+- Login throttling was probed with four failed logins against random addresses
+  (all `401`, ~150 ms, no 429 yet — inside the 12/5 min budget). Whether
+  `trustProxy: true` can be abused by a forged `X-Forwarded-For` was not
+  verified end to end; nginx should overwrite that header on the panel vhost.
 - Archive extraction (`files.extract`) relies on `tar`/`unzip` built-in path
   protection; no crafted zip-slip archive was tested.
 - Dependency advisories (`pnpm audit`, `cargo audit`) were not run in this pass.
