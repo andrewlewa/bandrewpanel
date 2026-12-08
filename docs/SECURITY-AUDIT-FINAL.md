@@ -30,7 +30,7 @@ not a one-line patch.
 | Severity | Found | Fixed | Open |
 | --- | --- | --- | --- |
 | Critical | 9 | 9 | 0 |
-| High | 12 | 8 | 4 |
+| High | 13 | 9 | 3 |
 | Medium | 13 | 6 | 7 |
 | Low | 5 | 2 | 3 |
 
@@ -94,6 +94,7 @@ web server↔backend (nginx→OLS on loopback).
 | H-08 | 2FA recovery codes had only 40 bits | 128-bit codes |
 | H-09 | A failed `.htaccess` plan left the site with no rules (fail-open) | deny-all context until a valid plan compiles |
 | H-10 | Audit hash could not be recomputed and rows were mutable | hashed payload stored (`0006_audit_immutable.sql`), verification recomputes `sha256(prev_hash + payload)`, UPDATE/DELETE blocked by trigger (verified: `ERROR: audit_logs is append-only`) |
+| H-11 | Tenants shared the `www-data` group and could read each other's web roots | removed all tenants from `www-data`; home `751`, `public_html` `<user>:www-data 750`, files `640`. Verified sites 200, PHP runs as the tenant, and cross-reads denied in all directions |
 
 ### Fixed — medium
 
@@ -109,10 +110,10 @@ names; database superuser roles (`postgres`, `root`) modifiable; backup source
    response signing.
 2. **512 MB bodies are buffered before HMAC verification** (unauthenticated OOM).
    Needs streaming with a signed body digest.
-3. **Tenant-to-tenant reads via the shared `www-data` group and unchrooted
-   SFTP.** PHP is already per-user (verified `get_current_user() = bandrew`);
-   the gap is file access by shell/SFTP users. Needs per-site groups + ACLs for
-   static serving and `ChrootDirectory`.
+3. **SFTP sessions are still unchrooted** (a tenant can browse the filesystem),
+   but cross-tenant reads are now denied by permissions
+   (`home 751`, `public_html 750 <user>:www-data`). Full confinement still needs
+   a root-owned home layout plus `ChrootDirectory`.
 
 ### Open — medium/low
 
