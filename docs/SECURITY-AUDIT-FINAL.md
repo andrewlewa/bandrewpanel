@@ -30,7 +30,7 @@ not a one-line patch.
 | Severity | Found | Fixed | Open |
 | --- | --- | --- | --- |
 | Critical | 9 | 9 | 0 |
-| High | 11 | 7 | 4 |
+| High | 12 | 8 | 4 |
 | Medium | 13 | 6 | 7 |
 | Low | 5 | 2 | 3 |
 
@@ -93,6 +93,7 @@ web server↔backend (nginx→OLS on loopback).
 | H-07 | Deleted domain kept its compiled `.htaccess` fragment | fragment + report removed on delete |
 | H-08 | 2FA recovery codes had only 40 bits | 128-bit codes |
 | H-09 | A failed `.htaccess` plan left the site with no rules (fail-open) | deny-all context until a valid plan compiles |
+| H-10 | Audit hash could not be recomputed and rows were mutable | hashed payload stored (`0006_audit_immutable.sql`), verification recomputes `sha256(prev_hash + payload)`, UPDATE/DELETE blocked by trigger (verified: `ERROR: audit_logs is append-only`) |
 
 ### Fixed — medium
 
@@ -106,12 +107,9 @@ names; database superuser roles (`postgres`, `root`) modifiable; backup source
 1. **Agent transport is plain HTTP** and responses are unsigned; decrypted
    mailbox/database/S3 secrets cross it. Needs TLS or a private network plus
    response signing.
-2. **Audit chain is not recomputable** and `audit_logs` is mutable by the
-   application role. Needs persisted hashed fields, full-chain verification and
-   an immutable/WORM sink.
-3. **512 MB bodies are buffered before HMAC verification** (unauthenticated OOM).
+2. **512 MB bodies are buffered before HMAC verification** (unauthenticated OOM).
    Needs streaming with a signed body digest.
-4. **Tenant-to-tenant reads via the shared `www-data` group and unchrooted
+3. **Tenant-to-tenant reads via the shared `www-data` group and unchrooted
    SFTP.** PHP is already per-user (verified `get_current_user() = bandrew`);
    the gap is file access by shell/SFTP users. Needs per-site groups + ACLs for
    static serving and `ChrootDirectory`.

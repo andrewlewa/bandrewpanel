@@ -51,8 +51,8 @@ export async function writeAudit(input: AuditInput, client?: pg.PoolClient): Pro
     });
     const hash = createHash('sha256').update(prevHash).update(payload).digest('hex');
     await c.query(
-      `INSERT INTO audit_logs (actor_id, actor_type, actor_ip, action, target_type, target_id, account_id, node_id, metadata, prev_hash, hash)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11)`,
+      `INSERT INTO audit_logs (actor_id, actor_type, actor_ip, action, target_type, target_id, account_id, node_id, metadata, prev_hash, hash, payload)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12)`,
       [
         input.actorId ?? null,
         input.actorType ?? 'user',
@@ -65,6 +65,7 @@ export async function writeAudit(input: AuditInput, client?: pg.PoolClient): Pro
         metadata,
         prevHash,
         hash,
+        payload,
       ],
     );
   };
@@ -83,14 +84,20 @@ export async function writeAudit(input: AuditInput, client?: pg.PoolClient): Pro
 }
 
 export async function verifyAuditChain(limit = 1000): Promise<{ ok: boolean; checked: number; brokenAt: string | null }> {
-  const res = await pool.query<{ id: string; action: string; hash: string; prev_hash: string }>(
-    'SELECT id, action, hash, prev_hash FROM audit_logs ORDER BY id DESC LIMIT $1',
+  const res = await pool.query<{ id: string; hash: string; prev_hash: string; payload: string | null }>(
+    'SELECT id, hash, prev_hash, payload FROM audit_logs ORDER BY id DESC LIMIT $1',
     [limit],
   );
   const rows = res.rows.reverse();
   let prev = '';
   for (const row of rows) {
     if (row.prev_hash !== prev) return { ok: false, checked: rows.length, brokenAt: row.id };
+    // Legacy rows predate the stored payload and can only be linked, not
+    // recomputed; every new row must hash exactly to prev_hash + payload.
+    if (row.payload !== null) {
+      const expected = createHash('sha256').update(row.prev_hash).update(row.payload).digest('hex');
+      if (expected !== row.hash) return { ok: false, checked: rows.length, brokenAt: row.id };
+    }
     prev = row.hash;
   }
   return { ok: true, checked: rows.length, brokenAt: null };
