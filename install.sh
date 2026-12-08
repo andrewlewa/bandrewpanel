@@ -222,18 +222,29 @@ install_php() {
     die "[BPanel] No PHP versions selected."
   fi
   php_packages=()
+  selected_php=()
   for php_version in "${PHP_VERSION_LIST[@]}"; do
     if [[ ! "$php_version" =~ ^[0-9]+\.[0-9]+$ ]]; then
       die "[BPanel] Invalid PHP version: $php_version (expected major.minor)."
     fi
     if ! apt-cache show "php${php_version}-fpm" >/dev/null 2>&1; then
-      echo "[BPanel] PHP ${php_version} is not available from the configured package repositories." >&2
-      die "[BPanel] Add a PHP repository or choose one of: ${php_candidates[*]:-none}."
+      warn "PHP ${php_version} is not available from the configured package repositories; skipping."
+      continue
     fi
+    selected_php+=("$php_version")
     for extension in fpm cli mysql curl mbstring xml zip gd intl; do
       php_packages+=("php${php_version}-${extension}")
     done
   done
+  if [[ ${#selected_php[@]} -eq 0 ]]; then
+    mapfile -t php_candidates < <(
+      apt-cache pkgnames 2>/dev/null \
+        | sed -n 's/^php\([0-9][0-9]*\.[0-9][0-9]*\)-fpm$/\1/p' \
+        | sort -V -r | awk '!seen[$0]++'
+    )
+    die "[BPanel] None of the requested PHP versions are available. Choose one of: ${php_candidates[*]:-none}."
+  fi
+  PHP_VERSION_LIST=("${selected_php[@]}")
   log "PHP packages: ${PHP_VERSION_LIST[*]}"
 
   apt-get install -y --no-install-recommends "${php_packages[@]}"
