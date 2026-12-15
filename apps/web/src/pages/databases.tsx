@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Check, Database, KeyRound, MoreHorizontal, Plus, RefreshCw, Server, Trash2 } from 'lucide-react';
+import { Check, Database, ExternalLink, KeyRound, MoreHorizontal, Plus, RefreshCw, Server, Trash2 } from 'lucide-react';
 import { api, apiErrorMessage } from '../lib/api';
 import { formatBytes, formatDate } from '../lib/utils';
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, ConfirmDialog, CopyButton, Field, Input, Menu, MenuItem, Modal, PageHeader, Select } from '../components/ui';
@@ -65,6 +65,15 @@ export function DatabasesPage() {
     }
   };
 
+  const openPma = async (row: DatabaseRow) => {
+    try {
+      const res = await api<{ url: string }>(`/databases/${row.id}/pma`, { method: 'POST' });
+      window.open(res.url, '_blank', 'noopener');
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    }
+  };
+
   return (
     <>
       <PageHeader
@@ -101,6 +110,7 @@ export function DatabasesPage() {
                 <MenuItem icon={<KeyRound className="h-3.5 w-3.5" />} onSelect={() => setPasswordTarget(d)}>Reset password</MenuItem>
                 <MenuItem icon={<Database className="h-3.5 w-3.5" />} onSelect={() => setAccessTarget(d)}>Users & remote access</MenuItem>
                 <MenuItem icon={<RefreshCw className="h-3.5 w-3.5" />} onSelect={() => void dump(d)}>Create dump</MenuItem>
+                {d.engine === 'mysql' && <MenuItem icon={<ExternalLink className="h-3.5 w-3.5" />} onSelect={() => void openPma(d)}>Open phpMyAdmin</MenuItem>}
                 <MenuItem danger icon={<Trash2 className="h-3.5 w-3.5" />} onSelect={() => setDeleting(d)}>Delete database</MenuItem>
               </Menu>
             </div>

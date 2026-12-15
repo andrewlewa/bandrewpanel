@@ -19,6 +19,7 @@ pub mod htaccess;
 pub mod htaccess_apply;
 pub mod mail;
 pub mod ols;
+pub mod pma;
 pub mod sites;
 pub mod system;
 pub mod users;
@@ -116,6 +117,9 @@ pub async fn dispatch(state: &AppState, op: &str, params: Value) -> AgentResult<
         "db.user.delete" => databases::user_delete(state, params).await,
         "db.remote.add" => databases::remote_add(state, params).await,
         "db.remote.remove" => databases::remote_remove(state, params).await,
+        "pma.enable" => pma::enable(state, params).await,
+        "pma.status" => pma::status(state, params).await,
+        "pma.ticket" => pma::ticket(state, params).await,
 
         // cron / backups
         "system.security.scan" => system::security_scan(state, params).await,

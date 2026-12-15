@@ -109,6 +109,18 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true, data });
   });
 
+  app.post<{ Params: { id: string } }>('/api/v1/databases/:id/pma', async (req, reply) => {
+    const actor = requireRole(req, 'admin', 'reseller', 'client');
+    const db = await databaseAccess(req, req.params.id);
+    if (db.engine !== 'mysql') throw unprocessable('phpMyAdmin is only available for MySQL databases');
+    const node = await getAgentNode(db.node_id);
+    const password = decrypt(db.password_enc);
+    // The agent mints a single-use ticket that phpMyAdmin consumes exactly once.
+    const res = await agentCall<{ ticket: string; url: string }>(node, 'pma.ticket', { user: db.db_user, password, db: db.name }, { timeoutMs: 15_000 });
+    await writeAudit({ actorId: actor.userId, actorIp: clientIp(req), action: 'database.pma.open', targetType: 'database', targetId: db.id, accountId: db.account_id, nodeId: db.node_id, metadata: { name: db.name, engine: db.engine } });
+    return reply.send({ ok: true, data: { url: `${res.url}/bpanel-signon.php?t=${res.ticket}` } });
+  });
+
   app.get<{ Params: { id: string } }>('/api/v1/databases/:id', async (req, reply) => {
     const db = await databaseAccess(req, req.params.id);
     const res = await query('SELECT id, account_id, name, engine, db_user, charset, size_mb, created_at FROM databases WHERE id = $1', [db.id]);

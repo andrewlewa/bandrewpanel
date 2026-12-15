@@ -48,7 +48,9 @@ ssh root@server \
 ```
 
 `BPANEL_SOURCE_DIR` is supported in every mode; the rest of the examples use the
-one-line form, which needs a public repository.
+one-line form, which needs a public repository. When the script runs from a
+checkout that contains `Cargo.toml` and `apps/api`, that directory is used
+automatically, so re-running from `/root/bpanel-src` does not clone over it.
 
 ## Panel-only install
 
@@ -89,7 +91,8 @@ curl -fsSL https://raw.githubusercontent.com/andrewlewa/bandrewpanel/refs/heads/
 If `BPANEL_NODE_SECRET` is empty the installer generates one and prints it once,
 clearly marked, so it can be pasted into the panel. Re-running keeps the secret
 already present in `/etc/bpanel/agent.toml`. A secret that was supplied through
-the environment is never printed or overwritten.
+the environment is never printed or overwritten. Secrets must be at least 24
+characters; the agent rejects anything shorter.
 
 The default bind is loopback, which only the panel host can reach. On a separate
 node set `BPANEL_AGENT_BIND` to the WireGuard or private address, for example
@@ -104,7 +107,10 @@ optional components:
 It also detects the PHP-FPM versions available from the host's package
 repositories and prompts which ones to install. Pre-answer with
 `BPANEL_PHP_VERSIONS=8.3,8.4`; the panel detects the installed set per node and
-only offers those versions in account, domain and package forms.
+only offers those versions in account, domain and package forms. Set
+`BPANEL_PHP_REPO=ondrej` to add the ondrej/php PPA first, which makes PHP 7.4
+through 8.5 installable when the distro only ships one version; requested
+versions that are not installable are skipped rather than failing the run.
 
 ClamAV needs roughly 700 MB of RAM and downloads its signature database during
 installation. On a 1 GB pilot host leave it off until the host is upgraded.

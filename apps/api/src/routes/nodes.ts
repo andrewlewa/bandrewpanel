@@ -120,6 +120,23 @@ export async function nodeRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true, data: { secret, message: 'Update /etc/bpanel/agent.toml on the node and restart bpanel-agent.' } });
   });
 
+  // Install phpMyAdmin on one node. Admin-only because it writes system config.
+  app.post<{ Params: { id: string }; Body: { email?: string } }>('/api/v1/nodes/:id/pma', async (req, reply) => {
+    const a = requireRole(req, 'admin');
+    const node = await getAgentNode(req.params.id);
+    const email = typeof req.body?.email === 'string' ? req.body.email : undefined;
+    const result = await agentCall(node, 'pma.enable', { email }, { timeoutMs: 600_000 });
+    await writeAudit({ actorId: a.userId, actorIp: clientIp(req), action: 'node.pma.enable', targetType: 'node', targetId: req.params.id, nodeId: req.params.id });
+    return reply.send({ ok: true, data: result });
+  });
+
+  app.get<{ Params: { id: string } }>('/api/v1/nodes/:id/pma', async (req, reply) => {
+    requireRole(req, 'admin');
+    const node = await getAgentNode(req.params.id);
+    const result = await agentCall(node, 'pma.status', {}, { timeoutMs: 15_000 });
+    return reply.send({ ok: true, data: result });
+  });
+
   app.get<{ Params: { id: string } }>('/api/v1/nodes/:id/health', async (req, reply) => {
     requireRole(req, 'admin');
     const node = await getAgentNode(req.params.id);

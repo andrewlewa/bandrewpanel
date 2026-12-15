@@ -95,6 +95,7 @@ Hosting options (agent and both modes):
   BPANEL_INSTALL_WP_CLI=1  Install WP-CLI without prompting
   BPANEL_MAIL_AV=1         Install ClamAV inbound mail scanning without prompting
   BPANEL_PHP_VERSIONS      Comma-separated PHP versions, for example 8.3,8.4
+  BPANEL_PHP_REPO=ondrej   Add the ondrej/php PPA so 7.4-8.5 are installable
 EOF
 }
 
@@ -538,12 +539,14 @@ install_agent_binary() {
 
 # The first migration needs the environment; the API also applies migrations on boot.
 run_migrations() {
+  # shellcheck disable=SC1090
   ( set -a; . "$ENV_FILE"; set +a; cd "$APP_DIR" && node apps/api/dist/scripts/migrate.js )
 }
 
 # both mode: register the local node and capture its one-time secret without
 # echoing it.
 install_local_node() {
+  # shellcheck disable=SC1090
   NODE_JSON="$( set -a; . "$ENV_FILE"; set +a
     cd "$APP_DIR"
     BPANEL_NODE_NAME="node-local" BPANEL_NODE_HOSTNAME="$(hostname -f 2>/dev/null || hostname)" \
@@ -553,6 +556,7 @@ install_local_node() {
   NODE_ID="$(jq -r '.id' <<<"$NODE_JSON")"
   NODE_SECRET="$(jq -r '.secret // empty' <<<"$NODE_JSON")"
   if [[ -z "$NODE_SECRET" && ! -f "$AGENT_FILE" ]]; then
+    # shellcheck disable=SC1090
     NODE_JSON="$( set -a; . "$ENV_FILE"; set +a
       cd "$APP_DIR"
       BPANEL_NODE_ROTATE_SECRET=1 \
