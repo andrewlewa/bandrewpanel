@@ -158,3 +158,28 @@ To remove phpMyAdmin completely, delete `/etc/phpmyadmin/conf.d/99-bpanel.php`,
 - phpMyAdmin logins last 900 seconds (`LoginCookieValidity`); the MySQL session
   ends when that cookie expires or the user hits `LogoutURL`.
 - Uploads are capped at 256 MB (`client_max_body_size` and PHP limits).
+
+## Enabling it on a node
+
+1. Point DNS at the node: `pma.<panel_domain>` → the node's public address.
+2. As an administrator open **Nodes**, then press **phpMyAdmin** on the node
+   card (or `POST /api/v1/nodes/:id/pma`). The agent installs phpMyAdmin, creates
+   the `bpanel-pma` pool, writes the hardened config and the nginx vhost, and
+   asks certbot for a certificate using the panel's `ssl.acme_email`.
+3. If DNS is not ready the call still succeeds but returns a `warning` and the
+   site stays on HTTP; re-run it after DNS resolves to get the certificate.
+4. `GET /api/v1/nodes/:id/pma` reports `{ enabled, url }` for the node.
+
+Tenants then use **Open phpMyAdmin** on a MySQL database row, which mints the
+one-time ticket described above.
+
+## Disabling it
+
+```bash
+rm /etc/nginx/sites-enabled/bpanel-pma
+rm /etc/php/8.3/fpm/pool.d/bpanel-pma.conf
+rm -rf /etc/phpmyadmin/conf.d/99-bpanel.php /usr/local/lib/bpanel-pma
+systemctl reload nginx php8.3-fpm
+```
+
+Tickets expire on their own; the ticket directory can be emptied safely.
