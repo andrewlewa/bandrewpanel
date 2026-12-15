@@ -59,6 +59,7 @@ export function NodesPage() {
   const [deleting, setDeleting] = useState<NodeRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [probing, setProbing] = useState<string | null>(null);
+  const [pmaBusy, setPmaBusy] = useState<string | null>(null);
 
   const nodes = useQuery({ queryKey: ['nodes'], queryFn: () => api<{ items: NodeRow[] }>('/nodes'), refetchInterval: 30_000 });
 
@@ -77,6 +78,24 @@ export function NodesPage() {
       toast.error(apiErrorMessage(err));
     } finally {
       setProbing(null);
+    }
+  };
+
+  // Admin action: install phpMyAdmin on a node. The agent owns the system
+  // changes; the panel only triggers them and reports the resulting URL.
+  const enablePma = async (node: NodeRow) => {
+    setPmaBusy(node.id);
+    try {
+      const res = await api<{ enabled?: boolean; url?: string; warning?: string }>(`/nodes/${node.id}/pma`, { method: 'POST' });
+      if (res.url) {
+        toast.success('phpMyAdmin is ready', { description: res.url });
+      } else {
+        toast.warning('phpMyAdmin installed without a public hostname', { description: res.warning ?? 'Set the panel domain on the node, then re-run.' });
+      }
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      setPmaBusy(null);
     }
   };
 
@@ -163,6 +182,7 @@ export function NodesPage() {
 
                 <div className="mt-3 flex gap-2">
                   <Button size="sm" variant="secondary" className="flex-1" loading={probing === node.id} onClick={() => void probe(node)} icon={<RefreshCw className="h-3.5 w-3.5" />}>Probe</Button>
+                  <Button size="sm" variant="secondary" className="flex-1" loading={pmaBusy === node.id} onClick={() => void enablePma(node)} icon={<Database className="h-3.5 w-3.5" />}>phpMyAdmin</Button>
                   <Button size="sm" variant="secondary" className="flex-1" onClick={() => setDetail(node)}>Manage</Button>
                 </div>
               </CardBody>

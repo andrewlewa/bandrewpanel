@@ -8,6 +8,7 @@ import { encrypt, randomToken, decrypt } from '../lib/crypto.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { probeNode, agentCall, getAgentNode, nodeBaseUrl } from '../lib/agent.js';
 import { env } from '../env.js';
+import { getSetting } from '../lib/settings.js';
 
 const nodeSchema = z.object({
   name: z.string().trim().min(2).max(64).regex(/^[a-z0-9][a-z0-9-]*$/, 'Use lowercase letters, numbers and hyphens'),
@@ -124,7 +125,13 @@ export async function nodeRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Params: { id: string }; Body: { email?: string } }>('/api/v1/nodes/:id/pma', async (req, reply) => {
     const a = requireRole(req, 'admin');
     const node = await getAgentNode(req.params.id);
-    const email = typeof req.body?.email === 'string' ? req.body.email : undefined;
+    // The agent has no database access, so the ACME contact is resolved here:
+    // request override, then the panel's configured ACME address.
+    let email = typeof req.body?.email === 'string' && req.body.email.trim() ? req.body.email.trim() : undefined;
+    if (!email) {
+      const configured = await getSetting<string>('ssl.acme_email').catch(() => null);
+      if (configured && typeof configured === 'string' && configured.trim()) email = configured.trim();
+    }
     const result = await agentCall(node, 'pma.enable', { email }, { timeoutMs: 600_000 });
     await writeAudit({ actorId: a.userId, actorIp: clientIp(req), action: 'node.pma.enable', targetType: 'node', targetId: req.params.id, nodeId: req.params.id });
     return reply.send({ ok: true, data: result });
